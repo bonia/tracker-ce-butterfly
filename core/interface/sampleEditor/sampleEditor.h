@@ -37,6 +37,18 @@ struct strEffectDisplayConstantParams
     const char* displayType; //'f' = float 'd' = int
 };
 
+// Timestretch Beat when the method is Amiga
+const strEffectDisplayConstantParams timestretchAmigaDisplayParams = {
+    5,
+    timestretchBeatParams::amigaLabelText,
+    timestretchBeatParams::amigaUpConstrain,
+    timestretchBeatParams::amigaDownConstrain,
+    timestretchBeatParams::amigaChangeStep,
+    timestretchBeatParams::displayMult,
+    timestretchBeatParams::amigaAfterValueText,
+    timestretchBeatParams::amigaDisplayType
+};
+
 struct strEffectDefaultParams
 {
     float parameter[kMaxParametersInEffect];
@@ -133,7 +145,7 @@ const strEffectDisplayConstantParams effectDisplayConstantParams[editorEffectMax
       wavetableSmootherParams::displayMult,
       wavetableSmootherParams::afterValueText,
       wavetableSmootherParams::displayType },
-    { 4,
+    { 5,
       timestretchBeatParams::labelText,
       timestretchBeatParams::upConstrain,
       timestretchBeatParams::downConstrain,
@@ -168,7 +180,8 @@ const strEffectDefaultParams effectDefaultParamsTable[editorEffectMax] = {
     { { -6.0f, 3.0f, 300.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f } },     // limiter
     { { -12.0f, 4.0f, 10.0f, 50.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f } },    // compressor
     { { 256.0f, 2048.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f } },   // wt smoother
-    { { 0.0f, 16.0f, 0.0f, 4.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f } },       // timestretch beat
+    // timestretch beat. The last two are Rate and Cycle of Amiga, see swapTimestretchParams()
+    { { 0.0f, 16.0f, 2.0f, 0.0f, 1.0f, 17.0f, 27.0f, 0.0f, 0.0f } },
     { { 0.0f, 100.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f } },      // timestretch note
     {}, // fade in - brak drugiego ekranu
     {}, // fade out - brak drugiego ekranu
@@ -343,6 +356,10 @@ class cSampleEditor : public ModuleBase
     int getSelectedParameterIdx();
     int getParamsPagesCount();
     int getCurrentPageParams();
+    int getPageCapacity() const;
+    int getUsedParamsNumber() const;
+    bool isTimestretchAmiga() const;
+    bool swapTimestretchParams();
     bool areThereMoreThanOneParamsPage();
     bool isModularPresetPage() const;
     void openLoadEffectBrowser();

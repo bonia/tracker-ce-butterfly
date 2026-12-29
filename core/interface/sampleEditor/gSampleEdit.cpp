@@ -340,10 +340,7 @@ void cSampleEditor::showMainScreen()
 }
 void cSampleEditor::showEffectParamsScreen()
 {
-    int visibleParamsCount = clamp(getCurrentEffectDisplayParams().paramsNumber -
-                                     (effectScreenPage * kEffectPageParams),
-                                   0,
-                                   kEffectPageParams);
+    int visibleParamsCount = getCurrentPageParams();
     // Bars & Parameter Lists
     for (uint8_t i = 0; i < 8; i++)
     {
@@ -462,8 +459,10 @@ void cSampleEditor::showEffectParamsScreen()
     else
     {
         display.setControlColors(label[4], display.getTheme().activeLabelsColors);
-        display.setControlText(label[4], "");
-        display.setControlText2(label[4], "");
+        const bool isUsed = visibleParamsCount > 4;
+        display.setControlText(label[4],
+                               isUsed ? getCurrentEffectDisplayParams().labelsText[4] : "");
+        display.setControlText2(label[4], isUsed ? parameterValueLabelPtr[4] : "");
         display.setControlStyle(label[4],
                                 controlStyleCenterX | controlStyleCenterY | controlStyleFont3);
     }
@@ -666,7 +665,7 @@ void cSampleEditor::hideEffectList()
 void cSampleEditor::showParameterBar(uint8_t n)
 {
     int barIdx = n - effectScreenPage * kEffectPageParams;
-    if (barIdx < 0 || barIdx >= kEffectPageParams)
+    if (barIdx < 0 || barIdx >= getPageCapacity())
         return;
 
     if (isParameterList(n))
@@ -701,7 +700,7 @@ void cSampleEditor::showParameterBar(uint8_t n)
 void cSampleEditor::showParameterLabel(uint8_t n)
 {
     int barIdx = n - effectScreenPage * kEffectPageParams;
-    if (barIdx < 0 || barIdx >= kEffectPageParams)
+    if (barIdx < 0 || barIdx >= getPageCapacity())
         return;
 
     display.setControlText2(label[barIdx], parameterValueLabelPtr[n]);

@@ -6,6 +6,7 @@
 #include "fileManager.h"
 #include "SdPaths.h"
 #include "mtAudioEngine.h"
+#include "mtEffectTimestretch.h"
 #include "mtPadBoard.h"
 #include "mtPadsBacklight.h"
 #include "mtSequencer.h"
@@ -620,7 +621,14 @@ void cSampleEditor::setParamsScreenFunctions()
     ip->setButtonObj(interfaceButtonDown, buttonPress, functParamsScreenDown);
     ip->setButtonObj(interfaceButtonDelete, buttonPress, functParamsScreenDelete);
     ip->setButtonObj(interfaceButtonInsert, buttonPress, functParamsScreenInsert);
-    ip->setButtonObj(interfaceButton4, buttonPress, functParamsScreenMore);
+    if (getPageCapacity() > kEffectPageParams)
+    {
+        ip->setButtonObj(interfaceButton4, buttonPress, functSelectParameter);
+    }
+    else
+    {
+        ip->setButtonObj(interfaceButton4, buttonPress, functParamsScreenMore);
+    }
 
     if (isModularPresetPage())
     {
@@ -1354,6 +1362,16 @@ void cSampleEditor::refreshParameter(uint8_t n)
 
     showParameterBar(n);
     showParameterLabel(n);
+
+    if (currentEffectIdx == editorEffectTimestretchBeat && screenType == effectScreen &&
+        n == mtEffectTimestretchBeat::METHOD &&
+        (swapTimestretchParams() || frameData.placesCount != getCurrentPageParams()))
+    {
+        // the method was changed, show its parameters
+        reloadFrameData(effectScreen);
+        showEffectParamsScreen();
+        setParamsScreenFunctions();
+    }
 }
 
 void cSampleEditor::refreshApplyingProgress()
@@ -1708,8 +1726,9 @@ void cSampleEditor::setDefaultParameter(uint8_t idx)
     }
     else
     {
+        const bool isAmigaParam = isTimestretchAmiga() && idx >= mtEffectTimestretchBeat::PITCH;
         effectDisplayParamsToAdjust[currentEffectIdx].parameter[idx] =
-          effectDefaultParamsPtr[currentEffectIdx].parameter[idx];
+          effectDefaultParamsPtr[currentEffectIdx].parameter[isAmigaParam ? idx + 2 : idx];
     }
     currentEffect->setParameter(effectDisplayParamsToAdjust[currentEffectIdx].parameter[idx], idx);
 
@@ -1738,12 +1757,69 @@ int cSampleEditor::getParamsPagesCount()
     if (getCurrentEffectDisplayParams().paramsNumber == 0)
         return 0;
 
-    int paramPages = ((getCurrentEffectDisplayParams().paramsNumber - 1) / kEffectPageParams) + 1;
+    int paramPages = ((getCurrentEffectDisplayParams().paramsNumber - 1) / getPageCapacity()) + 1;
     if (currentEffectIdx == editorEffectModular)
     {
         return paramPages + 1;
     }
     return paramPages;
+}
+
+int cSampleEditor::getPageCapacity() const
+{
+    // Timestretch Beat fits on one page, so the place of the "More" button holds a parameter
+    return currentEffectIdx == editorEffectTimestretchBeat ? kEffectPageParams + 1
+                                                           : kEffectPageParams;
+}
+
+int cSampleEditor::getUsedParamsNumber() const
+{
+    if (currentEffectIdx == editorEffectTimestretchBeat)
+    {
+        const float method = effectDisplayParamsToAdjust[currentEffectIdx]
+                               .parameter[mtEffectTimestretchBeat::METHOD];
+        switch ((int)(method + 0.5f))
+        {
+            case timestretchBeatParams::kMethodAmiga:
+            case timestretchBeatParams::kMethodGrain:
+            case timestretchBeatParams::kMethodSmooth: return mtEffectTimestretchBeat::GRAIN + 1;
+            case timestretchBeatParams::kMethodComplex: return mtEffectTimestretchBeat::PITCH + 1;
+            default: return mtEffectTimestretchBeat::METHOD + 1;
+        }
+    }
+    return getCurrentEffectDisplayParams().paramsNumber;
+}
+
+bool cSampleEditor::isTimestretchAmiga() const
+{
+    const float method =
+      effectDisplayParamsToAdjust[editorEffectTimestretchBeat]
+        .parameter[mtEffectTimestretchBeat::METHOD];
+    return currentEffectIdx == editorEffectTimestretchBeat &&
+           (int)(method + 0.5f) == timestretchBeatParams::kMethodAmiga;
+}
+
+// Amiga has other parameters in the last two columns. Values of the ones that are not shown are
+// kept behind them, and the one after tells which are shown. Returns true if they were swapped
+bool cSampleEditor::swapTimestretchParams()
+{
+    float* values = effectDisplayParamsToAdjust[editorEffectTimestretchBeat].parameter;
+    constexpr int kFirst = mtEffectTimestretchBeat::PITCH;
+    constexpr int kHidden = mtEffectTimestretchBeat::GRAIN + 1;
+    float& isAmigaShown = values[kHidden + 2];
+    if ((isAmigaShown > 0.5f) == isTimestretchAmiga())
+    {
+        return false;
+    }
+    isAmigaShown = isTimestretchAmiga() ? 1.0f : 0.0f;
+    for (int i = 0; i < 2; i++)
+    {
+        std::swap(values[kFirst + i], values[kHidden + i]);
+        currentEffect->setParameter(values[kFirst + i], kFirst + i);
+        reloadParameterValueText(kFirst + i);
+        reloadParameterBarValue(kFirst + i);
+    }
+    return true;
 }
 
 int cSampleEditor::getCurrentPageParams()
@@ -1753,13 +1829,10 @@ int cSampleEditor::getCurrentPageParams()
         return 0;
     }
 
-    assert((int)effectScreenPage * kEffectPageParams <=
-           (int)getCurrentEffectDisplayParams().paramsNumber);
+    assert((int)effectScreenPage * getPageCapacity() <= getUsedParamsNumber());
 
-    return clamp((int)getCurrentEffectDisplayParams().paramsNumber -
-                   (int)effectScreenPage * kEffectPageParams,
-                 0,
-                 kEffectPageParams);
+    return clamp(
+      getUsedParamsNumber() - (int)effectScreenPage * getPageCapacity(), 0, getPageCapacity());
 }
 
 bool cSampleEditor::areThereMoreThanOneParamsPage()
@@ -3646,6 +3719,10 @@ const strEffectDisplayConstantParams& cSampleEditor::getCurrentEffectDisplayPara
     {
         return s_modularEffectParams;
     }
+    if (isTimestretchAmiga())
+    {
+        return timestretchAmigaDisplayParams;
+    }
     return effectDisplayConstantParams[currentEffectIdx];
 }
 
@@ -3688,6 +3765,15 @@ uint8_t cSampleEditor::getParameterListCount(uint8_t paramIdx) const
     {
         return s_modularListCounts[paramIdx];
     }
+    if (currentEffectIdx == editorEffectTimestretchBeat &&
+        paramIdx == mtEffectTimestretchBeat::METHOD)
+    {
+        return timestretchBeatParams::kMethodCount;
+    }
+    if (isTimestretchAmiga() && paramIdx == mtEffectTimestretchBeat::PITCH)
+    {
+        return timestretchBeatParams::kAmigaRateCount;
+    }
     return 0;
 }
 
@@ -3696,6 +3782,15 @@ char** cSampleEditor::getParameterListItems(uint8_t paramIdx) const
     if (currentEffectIdx == editorEffectModular && paramIdx < kMaxParametersInEffect)
     {
         return &s_modularListItems[paramIdx][0];
+    }
+    if (currentEffectIdx == editorEffectTimestretchBeat &&
+        paramIdx == mtEffectTimestretchBeat::METHOD)
+    {
+        return timestretchBeatParams::methodNames;
+    }
+    if (isTimestretchAmiga() && paramIdx == mtEffectTimestretchBeat::PITCH)
+    {
+        return timestretchBeatParams::amigaRateNames;
     }
     return nullptr;
 }

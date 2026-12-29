@@ -1,7 +1,10 @@
 #ifndef EFFECTOR_MTEFFECTTIMESTRETCH_H_
 #define EFFECTOR_MTEFFECTTIMESTRETCH_H_
 
+#include "complexStretch.h"
+#include "grainSearch.h"
 #include "mtEffect.h"
+#include "stretchMethods.h"
 
 // SOLA algorithm. Performs time scaling for sample data given in 'input',
 // write result to 'output'.
@@ -41,8 +44,22 @@ class mtEffectTimestretch : public mtEffect
     virtual bool getProcessState() override;
 
   protected:
+    enum class Method
+    {
+        kSola,
+        kGrain,
+        kSmooth, // grains begin at hits, joints between them are moved to where they fit
+        kAmiga,
+        kRepitch,
+        kComplex
+    };
+
+    Method method = Method::kSola;
     uint32_t targetSamples;
     uint32_t sequenceSize;
+    int8_t pitch = 0; // semitones, used by the grain methods and kComplex
+    float amigaRate;  // Hz
+    uint32_t amigaGrainSize;
 
     virtual bool startProcess() override;
 
@@ -50,11 +67,37 @@ class mtEffectTimestretch : public mtEffect
     struct ChannelParams
     {
         SOLA sola;
+        GrainReader grains;
+        GrainStretch grain;
+        AmigaStretch amiga;
+        RepitchStretch repitch;
         int16_t* srcAddr;
         int16_t* dstAddr;
     };
 
+    bool usesGrains() const;
+    void startGrains();
+    void startGrainReading();
+    void startPlacing();
+    uint32_t placeGrains();
+    void startComplex();
+    void finish();
+
     ChannelParams channelParams[kChannels];
+    ComplexStretch complex;
+    bool isComplexMono = false;
+
+    enum class GrainStage
+    {
+        kFindHits,
+        kPlace,
+        kRead
+    };
+    GrainStage grainStage = GrainStage::kRead;
+    GrainSearch search;
+    GrainReader::Grain* placedGrains;
+    uint32_t grainSamples; // length before the pitch is changed
+    uint32_t analysedSamples;
 
     uint32_t length;
 
@@ -74,8 +117,9 @@ class mtEffectTimestretchBeat : public mtEffectTimestretch
     {
         TEMPO,
         STEPS,
-        MICRO_STEP,
-        GRANULE_DIV
+        METHOD,
+        PITCH, // Rate for Amiga
+        GRAIN  // Cycle for Amiga
     };
 
     virtual void setParameter(float& value, int idx) override;
@@ -85,7 +129,6 @@ class mtEffectTimestretchBeat : public mtEffectTimestretch
   private:
     uint16_t tempo;
     uint16_t steps;
-    float microStep;
     float granuleDiv;
 };
 

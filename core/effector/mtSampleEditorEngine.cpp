@@ -85,16 +85,47 @@ const char displayType[2] = { 'f', 'd' };
 
 namespace timestretchBeatParams
 {
-const char* const labelText[4] = { (const char* const)"Tempo",
+// Pitch is shown for the grain methods and Complex, Grain (in steps) only for the grain methods
+const char* const labelText[5] = { (const char* const)"Tempo",
                                    (const char* const)"Steps",
-                                   (const char* const)"Micro-step",
-                                   (const char* const)"Granule" };
-float upConstrain[4] = { 800.0f, 64.0f, 1.0f, 10.0f };
-float downConstrain[4] = { 40.0f, 1.0f, 0.0f, 1.0f };
-float changeStep[4] = { 1.0f, 1.0f, 0.01f, 1.0f };
-float displayMult[4] = { 1.0f, 1.0f, 1.0f, 0.25f };
-const char* const afterValueText[4] = { " BPM", nullptr, nullptr, nullptr };
-const char displayType[4] = { 'd', 'd', 'f', 'f' };
+                                   (const char* const)"Method",
+                                   (const char* const)"Pitch",
+                                   (const char* const)"Grain" };
+float upConstrain[5] = { 800.0f, 64.0f, kMethodCount - 1, 12.0f, 2.5f };
+float downConstrain[5] = { 40.0f, 1.0f, 0.0f, -12.0f, 0.25f };
+float changeStep[5] = { 1.0f, 1.0f, 1.0f, 1.0f, 0.25f };
+float displayMult[5] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+const char* const afterValueText[5] = { " BPM", nullptr, nullptr, " st", nullptr };
+const char displayType[5] = { 'd', 'd', 'l', 'd', 'f' };
+
+char* methodNames[kMethodCount] = {
+    (char*)"Re-Pitch", (char*)"Amiga", (char*)"Grain", (char*)"Smooth", (char*)"Complex"
+};
+
+// sample rates of the notes C-2 to B-3 on a PAL Amiga
+static const uint16_t amigaPeriods[kAmigaRateCount] = {
+    428, 404, 381, 360, 339, 320, 302, 285, 269, 254, 240, 226,
+    214, 202, 190, 180, 170, 160, 151, 143, 135, 127, 120, 113
+};
+char* amigaRateNames[kAmigaRateCount] = {
+    (char*)"8287 Hz", (char*)"8779 Hz", (char*)"9309 Hz", (char*)"9852 Hz",
+    (char*)"10463 Hz", (char*)"11084 Hz", (char*)"11745 Hz", (char*)"12445 Hz",
+    (char*)"13185 Hz", (char*)"13964 Hz", (char*)"14779 Hz", (char*)"15694 Hz",
+    (char*)"16574 Hz", (char*)"17559 Hz", (char*)"18668 Hz", (char*)"19705 Hz",
+    (char*)"20864 Hz", (char*)"22168 Hz", (char*)"23489 Hz", (char*)"24803 Hz",
+    (char*)"26273 Hz", (char*)"27928 Hz", (char*)"29557 Hz", (char*)"31388 Hz"
+};
+float getAmigaRate(uint8_t idx)
+{
+    return 3546895.0f / amigaPeriods[idx < kAmigaRateCount ? idx : kAmigaRateCount - 1];
+}
+
+const char* const amigaLabelText[5] = { labelText[0], labelText[1], labelText[2], "Rate", "Cycle" };
+float amigaUpConstrain[5] = { 800.0f, 64.0f, kMethodCount - 1, kAmigaRateCount - 1, 200.0f };
+float amigaDownConstrain[5] = { 40.0f, 1.0f, 0.0f, 0.0f, 5.0f };
+float amigaChangeStep[5] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+const char* const amigaAfterValueText[5] = { " BPM", nullptr, nullptr, nullptr, " ms" };
+const char amigaDisplayType[5] = { 'd', 'd', 'l', 'l', 'd' };
 }
 
 namespace timestretchNoteParams

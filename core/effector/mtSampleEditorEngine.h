@@ -74,13 +74,34 @@ extern const char displayType[2];
 
 namespace timestretchBeatParams
 {
-extern const char* const labelText[4];
-extern float upConstrain[4];
-extern float downConstrain[4];
-extern float changeStep[4];
-extern float displayMult[4];
-extern const char* const afterValueText[4];
-extern const char displayType[4];
+// positions in the Method list
+constexpr uint8_t kMethodRepitch = 0;
+constexpr uint8_t kMethodAmiga = 1;
+constexpr uint8_t kMethodGrain = 2;
+constexpr uint8_t kMethodSmooth = 3;
+constexpr uint8_t kMethodComplex = 4;
+constexpr uint8_t kMethodCount = 5;
+extern char* methodNames[kMethodCount];
+
+// Amiga has its own parameters in the last two columns
+constexpr uint8_t kAmigaRateCount = 24;
+extern char* amigaRateNames[kAmigaRateCount];
+float getAmigaRate(uint8_t idx);
+
+extern const char* const amigaLabelText[5];
+extern float amigaUpConstrain[5];
+extern float amigaDownConstrain[5];
+extern float amigaChangeStep[5];
+extern const char* const amigaAfterValueText[5];
+extern const char amigaDisplayType[5];
+
+extern const char* const labelText[5];
+extern float upConstrain[5];
+extern float downConstrain[5];
+extern float changeStep[5];
+extern float displayMult[5];
+extern const char* const afterValueText[5];
+extern const char displayType[5];
 }
 
 namespace timestretchNoteParams
