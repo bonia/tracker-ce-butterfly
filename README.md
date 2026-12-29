@@ -4,6 +4,44 @@ Welcome to the **Polyend Tracker Community Edition** repository!
 
 Built directly from the original Polyend firmware source code, Tracker CE opens up the Polyend Tracker platform to musicians, sound designers, and developers around the world. Whether you are here to flash the latest Community Edition firmware, want to build your own idea on the Tracker, design custom themes and fonts, write Sample Editor plugins, or build new synthesizer engines, we are excited to have you here.
 
+---
+
+## Changes in This Fork / このフォークの変更点
+
+### English
+
+This is an unofficial personal fork of [`polyend/tracker-ce`](https://github.com/polyend/tracker-ce), based on `1.2.0b`. It targets the **Original Tracker**; the changes have not been tested on Tracker+ or Tracker Mini.
+
+**Fixes**
+
+* **Much faster Timestretch (Sample Editor: Timestretch Beat / Note)**: On the Original Tracker, stretching a loop of about 4 bars dropped from around 3 minutes to under 1 second. The sound is unchanged.
+  * The original code ran a brute-force search for the best place to join each pair of grains, then discarded the result and always joined them at offset 0. This fork removes that unused search.
+  * Old and new output were compared on a PC under 420 conditions and were identical in all of them.
+
+**Added features**
+
+* None yet.
+
+> The download links below point to the official builds, which do not include these changes. To use them, build the firmware from this repository (see [Building Firmware](#building-firmware)).
+
+### 日本語
+
+[`polyend/tracker-ce`](https://github.com/polyend/tracker-ce) の `1.2.0b` をもとにした、非公式の個人用フォークです。対象は**初代Tracker**で、Tracker+とTracker Miniでは動作を確認していません。
+
+**修正点**
+
+* **タイムストレッチを大幅に高速化（Sample EditorのTimestretch Beat / Note）**：初代Trackerで、4小節ほどのループの処理が約3分から1秒以下になりました。音は変わりません。
+  * 元のコードは、グレイン同士をつなぐ最適な位置を総当たりで探したあと、その結果を使わず、常にずらし幅0でつないでいました。このフォークでは、使われていない探索を削除しています。
+  * 変更前後の出力をPC上で420条件比べ、すべて一致することを確認しました。
+
+**追加機能**
+
+* まだありません。
+
+> 下のダウンロードリンクは公式版のもので、この変更は入っていません。使うには、このリポジトリからファームウェアをビルドしてください（[Building Firmware](#building-firmware)）。
+
+---
+
 ### Download Firmware:
 
 ##### Stable Releases: 
