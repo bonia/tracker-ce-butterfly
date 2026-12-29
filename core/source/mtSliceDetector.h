@@ -18,19 +18,28 @@ constexpr uint16_t LAST_DETECTED_DEATH_ZONE = LOCAL_BUFFER_SIZE;
 // statystyczne)
 constexpr uint16_t PRECISE_INSTANT_BUFFER_SIZE = 128;
 constexpr uint16_t PRECISE_LOCAL_BUFFER_SIZE = INSTANT_BUFFER_SIZE * 6;
-extern uint32_t measureBuffer[INSTANT_BUFFER_SIZE];
+// samples of a streamed instrument are read from the card in parts of this size
+constexpr uint32_t STREAM_BUFFER_SIZE = 4096;
+static_assert(STREAM_BUFFER_SIZE >= INSTANT_BUFFER_SIZE);
 
 class mtSliceDetector
 {
   public:
-    void start(int16_t* addr, uint32_t len, uint16_t* sliceTab, uint8_t* sliceNumber);
+    // streamedInstrument: index of an instrument that is not completely in RAM (addr is not used),
+    // -1 if the whole sample is at addr
+    void start(int16_t* addr,
+               uint32_t len,
+               uint16_t* sliceTab,
+               uint8_t* sliceNumber,
+               int streamedInstrument = -1);
     void update();
     uint8_t getState();
     uint8_t getProgress();
 
   private:
+    const int16_t* getSamples(uint32_t startSample, uint32_t samplesNumber);
     uint32_t preciseDetect(uint32_t position);
-    uint32_t calcInstantAverage(uint32_t* buf, uint16_t size);
+    uint32_t calcInstantAverage(const int16_t* samples, uint16_t size); // srednia kwadratow
     uint32_t calcLocalAverage(uint32_t* buf, uint16_t size);
     uint32_t calcLocalVariance(uint32_t* buf, uint32_t average, uint16_t size);
     enum struct detectState
@@ -43,11 +52,12 @@ class mtSliceDetector
     uint32_t position = 0;           // pozycja w samplu
     uint8_t averagePositionHead = 0; // pozycja aktualnego bufora chwilowego
     int16_t* address = nullptr;      // adres sampla
+    int streamedInstrumentIdx = -1;
+    uint32_t streamBufferStart = 0;  // pozycja w samplu pierwszej probki bufora
+    uint32_t streamBufferLength = 0; // 0 - bufor pusty
     uint16_t* slice =
       nullptr; // adres tablicy sliców, która jest tablicą wskaźników do adresów w samplu
     uint32_t length = 0;                         // dlugosc sampla
-    uint32_t* const measureBuff = measureBuffer; // stały wskaźnik do bufora w externalRam ( żeby
-                                                 // zachowywał się tak samo jak adres tablicy)
     uint32_t
       instantAverageBuffer[LOCAL_BUFFER_SIZE / INSTANT_BUFFER_SIZE]; // tablica średnich (akumulacja
                                                                      // srednich buforow chwilowych)
