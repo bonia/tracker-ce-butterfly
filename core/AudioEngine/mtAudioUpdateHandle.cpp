@@ -114,9 +114,9 @@ inline void playerEngine::handleUpdateEnvelope(uint8_t type, bool enableConditio
                             {
                                 mostSignificantLFORate = currentPerformanceValues.lfoAmpRate;
                             }
-                            else if ((trackControlParameter[(int)controlType::sequencerMode2]
+                            else if ((trackControlParameter[(int)controlType::sequencerMode]
                                                            [(int)parameterList::lfoAmp]) ||
-                                     (trackControlParameter[(int)controlType::performanceMode]
+                                     (trackControlParameter[(int)controlType::sequencerMode2]
                                                            [(int)parameterList::lfoAmp]))
                             {
                                 mostSignificantLFORate = currentSeqModValues.lfoAmpRate;
@@ -608,7 +608,7 @@ inline void playerEngine::handleUpdateRefreshGranPos()
                                    [(int)parameterList::lfoGranularPosition]) &&
             (!trackControlParameter[(int)controlType::sequencerMode2]
                                    [(int)parameterList::lfoGranularPosition]) &&
-            (!trackControlParameter[(int)controlType::sequencerMode2]
+            (!trackControlParameter[(int)controlType::performanceMode]
                                    [(int)parameterList::lfoGranularPosition]))
         {
             currentEnvelopeModification[envGranPos] = 0;

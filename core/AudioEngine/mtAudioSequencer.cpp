@@ -664,7 +664,8 @@ void playerEngine::fxRandomVolume(uint8_t fx_val, uint8_t fx_n)
     else
         minRand = localVolume - fx_val;
 
-    localVolume = utilMathRandom::random(minRand, maxRand);
+    // random() excludes the upper bound
+    localVolume = utilMathRandom::random(minRand, maxRand + 1);
 
     fxVolume(localVolume, fx_n);
 }
@@ -854,7 +855,7 @@ void playerEngine::fxSampleSlice(uint8_t fx_val, uint8_t fx_n)
     if (fx_n == MOST_SIGNIFICANT_FX)
     {
         currentSeqModValues.slice =
-          fx_val % (mtProject.instrument[currentInstrument_idx].sliceNumber);
+          fx_val % std::max<int>(mtProject.instrument[currentInstrument_idx].sliceNumber, 1);
     }
     else if (fx_n == LEAST_SIGNIFICANT_FX)
     {
@@ -862,7 +863,7 @@ void playerEngine::fxSampleSlice(uint8_t fx_val, uint8_t fx_n)
                                   [(int)parameterList::slice])
         {
             currentSeqModValues.slice =
-              fx_val % (mtProject.instrument[currentInstrument_idx].sliceNumber);
+              fx_val % std::max<int>(mtProject.instrument[currentInstrument_idx].sliceNumber, 1);
         }
     }
 
@@ -1692,7 +1693,8 @@ void playerEngine::endFxSlice(uint8_t fx_n)
                                  [(int)parameterList::slice])
         {
             currentSeqModValues.slice =
-              lastSeqVal[otherFx_n] % mtProject.instrument[currentInstrument_idx].sliceNumber;
+              lastSeqVal[otherFx_n] %
+              std::max<int>(mtProject.instrument[currentInstrument_idx].sliceNumber, 1);
         }
     }
 
@@ -2306,9 +2308,9 @@ void playerEngine::setSyncParamsAmpLFO()
 {
     uint8_t curAmpLoop = mtProject.instrument[currentInstrument_idx].envelope[envAmp].loop;
     if ((curAmpLoop == 1 || curAmpLoop == 3) ||
-        (trackControlParameter[(int)controlType::performanceMode][envAmp]) ||
-        (trackControlParameter[(int)controlType::sequencerMode][envAmp]) ||
-        (trackControlParameter[(int)controlType::sequencerMode2][envAmp]))
+        (trackControlParameter[(int)controlType::performanceMode][(int)parameterList::lfoAmp]) ||
+        (trackControlParameter[(int)controlType::sequencerMode][(int)parameterList::lfoAmp]) ||
+        (trackControlParameter[(int)controlType::sequencerMode2][(int)parameterList::lfoAmp]))
     {
 
         uint8_t localRate = mtProject.instrument[currentInstrument_idx].lfo[envAmp].speed;
@@ -2486,11 +2488,11 @@ void playerEngine::clearFxPositionGranular()
     if (trackControlParameter[(int)controlType::performanceMode]
                              [(int)parameterList::granularPosition])
     {
-        changeWavetableWindowPerformanceMode(performanceMod.granularPosition);
+        changeGranularPositionPerformanceMode(performanceMod.granularPosition);
     }
     else
     {
-        uint32_t localGranPos =
+        int32_t localGranPos =
           mtProject.instrument[currentInstrument_idx].granular.currentPosition;
 
         int32_t localGranMod = currentEnvelopeModification[envGranPos] * MAX_16BIT;
@@ -2572,19 +2574,13 @@ void playerEngine::clearFxPositionWavetable()
     }
     else
     {
-        uint32_t localWtPos = mtProject.instrument[currentInstrument_idx].wavetableCurrentWindow;
-        int32_t localWtMod =
-          currentEnvelopeModification[envWtPos] *
-          mtProject.instrument[currentInstrument_idx].sample.wavetableWindowNumber;
+        const int32_t windowNumber =
+          (int32_t)mtProject.instrument[currentInstrument_idx].sample.wavetableWindowNumber;
+        int32_t localWtPos = mtProject.instrument[currentInstrument_idx].wavetableCurrentWindow;
+        int32_t localWtMod = currentEnvelopeModification[envWtPos] * windowNumber;
 
-        if (localWtPos + localWtMod >
-            mtProject.instrument[currentInstrument_idx].sample.wavetableWindowNumber - 1)
-            localWtPos =
-              mtProject.instrument[currentInstrument_idx].sample.wavetableWindowNumber - 1;
-        else if (localWtPos + localWtMod < 0)
-            localWtPos = 0;
-        else
-            localWtPos += localWtMod;
+        localWtPos =
+          std::max<int32_t>(std::min<int32_t>(localWtPos + localWtMod, windowNumber - 1), 0);
 
         for (int channel = 0; channel < (int)playMemPtr.size(); channel++)
         {

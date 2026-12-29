@@ -257,6 +257,21 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
     strPlayer::strPlayerTrack::strSendStep& stepToSend = player.track[row].stepToSend;
     strPlayer::strPlayerTrack::strSendStep& stepSent = player.track[row].stepSent;
 
+    // Performance Tune for MIDI and synth notes. The added value is stored, so a repeated note can
+    // start from the original one.
+    auto applyMidiTune = [](strPlayer::strPlayerTrack& playerRow,
+                            strPlayer::strPlayerTrack::strSendStep& step)
+    {
+        playerRow.tuneMidi.sentTune = 0;
+        if (playerRow.tuneMidi.isActive && step.note >= 0 &&
+            (isMidiInstrument(step.instrument) || isSynthInstrument(step.instrument)))
+        {
+            const int tunedNote = clamp<int>(step.note + playerRow.tuneMidi.tune, 0, 127);
+            playerRow.tuneMidi.sentTune = tunedNote - step.note;
+            step.note = tunedNote;
+        }
+    };
+
     bool forceFirstRollWhenNoNote = 0; // potrzebne jak rolka wchodzi jako efekt bez nuty
 
     if (row == 0 && playerRow.uStep == 1 && isRec())
@@ -1056,12 +1071,7 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
                 }
             }
 
-            if ((isMidiInstrument(stepToSend.instrument) ||
-                 isSynthInstrument(stepToSend.instrument)) &&
-                playerRow.tuneMidi.isActive)
-            {
-                stepToSend.note = clamp<int>(stepToSend.note + playerRow.tuneMidi.tune, 0, 127);
-            }
+            applyMidiTune(playerRow, stepToSend);
 
             sendNoteOn(row, &stepToSend);
 
@@ -1081,6 +1091,7 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
             playerRow.roll.reset();
 
             playerRow.stepSent = playerRow.stepToSend;
+            playerRow.tuneMidi.sentTune = 0;
         }
     }
 
@@ -1095,13 +1106,8 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
             if ((playerRow.stepTimer % period) == 1)
             {
                 playerRow.stepToSend = playerRow.stepSent;
-
-                if ((isMidiInstrument(stepToSend.instrument) ||
-                     isSynthInstrument(stepToSend.instrument)) &&
-                    playerRow.tuneMidi.isActive)
-                {
-                    stepToSend.note = clamp<int>(stepToSend.note + playerRow.tuneMidi.tune, 0, 127);
-                }
+                playerRow.stepToSend.note -= playerRow.tuneMidi.sentTune;
+                applyMidiTune(playerRow, playerRow.stepToSend);
 
                 if (player.track[row].noteOpen)
                 {
@@ -1134,12 +1140,7 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
                 sendNoteOff(row, &playerRow.stepSent);
             }
 
-            if ((isMidiInstrument(stepToSend.instrument) ||
-                 isSynthInstrument(stepToSend.instrument)) &&
-                playerRow.tuneMidi.isActive)
-            {
-                stepToSend.note = clamp<int>(stepToSend.note + playerRow.tuneMidi.tune, 0, 127);
-            }
+            applyMidiTune(playerRow, stepToSend);
 
             if (player.track[row].noteOpen)
             {
@@ -1165,6 +1166,7 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
                     (playerRow.stepTimer != 1 || forceFirstRollWhenNoNote))
                 {
                     playerRow.stepContRoll = playerRow.stepSent;
+                    playerRow.stepContRoll.note -= playerRow.tuneMidi.sentTune;
 
                     playerRow.noteLength = rollValToMicroSteps(playerRow.roll.period) / 2;
 
@@ -1203,13 +1205,7 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
                         }
                     }
 
-                    if ((isMidiInstrument(stepToSend.instrument) ||
-                         isSynthInstrument(stepToSend.instrument)) &&
-                        playerRow.tuneMidi.isActive)
-                    {
-                        stepToSend.note =
-                          clamp<int>(stepToSend.note + playerRow.tuneMidi.tune, 0, 127);
-                    }
+                    applyMidiTune(playerRow, playerRow.stepContRoll);
 
                     if (player.track[row].noteOpen)
                     {
@@ -1268,7 +1264,7 @@ AUDIO_CORE_RAM uint8_t Sequencer::getNextArpNote(strPlayer::strPlayerTrack* play
         case fx.arpOption_random:
         {
             int16_t posInBitmaskToCheck =
-              (playerRow->arp.nextPosInBitmask + utilMathRandom::random(0, 11) + 12) % 12;
+              (playerRow->arp.nextPosInBitmask + utilMathRandom::random(0, 12) + 12) % 12;
 
             for (uint8_t a = 0; a < 12; a++)
             {
@@ -1480,7 +1476,8 @@ float Sequencer::getPlaySelectionProgress(void) // potrzebuje aktualnego zaznacz
     {
         strSelection* s = &selection;
         float retVal =
-          (float(player.globalPos - s->firstStep) / float(s->lastStep - s->firstStep)) * 100.0f;
+          (float(player.globalPos - s->firstStep) /
+           float(std::max<int>(s->lastStep - s->firstStep, 1))) * 100.0f;
         return clamp(retVal, 0.0f, 100.0f);
     }
     else
@@ -2222,6 +2219,10 @@ AUDIO_CORE_FLASH void Sequencer::applyRowCustomFx(uint8_t tr, uint8_t stepInCust
                 player.track[tr].custom_fx_value =
                   fx.ROLL_PERIOD_1_4 + fx.rollType_const * (fx.ROLL_PERIOD_MAX + 1);
             }
+            else
+            {
+                player.track[tr].custom_fx = fx.FX_TYPE_NONE;
+            }
             break;
         case playModeFx_rollFlat_1_4_P100:
             if (utilMathRandom::random(0, 100) < 100)
@@ -2229,6 +2230,10 @@ AUDIO_CORE_FLASH void Sequencer::applyRowCustomFx(uint8_t tr, uint8_t stepInCust
                 player.track[tr].custom_fx = fx.FX_TYPE_ROLL;
                 player.track[tr].custom_fx_value =
                   fx.ROLL_PERIOD_1_4 + fx.rollType_const * (fx.ROLL_PERIOD_MAX + 1);
+            }
+            else
+            {
+                player.track[tr].custom_fx = fx.FX_TYPE_NONE;
             }
             break;
 
@@ -2531,11 +2536,11 @@ AUDIO_CORE_RAM float Sequencer::getTimerPeriod_us(void)
 {
     if (player.swing.isActive)
     {
-        return ((3125.0 * player.swing.getTempoCorrection()) / getCurrentTempo()) / 12.0;
+        return ((3125.0f * player.swing.getTempoCorrection()) / getCurrentTempo()) / 12.0f;
     }
     else
     {
-        return (312500.0 / getCurrentTempo()) / 12.0;
+        return (312500.0f / getCurrentTempo()) / 12.0f;
     }
 }
 
@@ -3016,6 +3021,7 @@ AUDIO_CORE_FLASH void Sequencer::handleNoteOn(
                 }
 
                 player.track[tr].stepSent.note = note;
+                player.track[tr].tuneMidi.sentTune = 0;
                 player.track[tr].stepSent.instrument = inst;
 
                 if (doPreview)
@@ -3073,6 +3079,7 @@ AUDIO_CORE_FLASH void Sequencer::handleNoteOn(
                 player.track[trackIdx].noteSource = source;
 
                 player.track[trackIdx].stepSent.note = note;
+                player.track[trackIdx].tuneMidi.sentTune = 0;
                 player.track[trackIdx].stepSent.instrument = instrument;
 
                 velocity = mapClamped<int>(velocity, 0, 127, 0, getInstrumentVelo(instrument));
@@ -3372,7 +3379,7 @@ void Sequencer::updateTrackLengths(strPattern* pattern)
 uint8_t Sequencer::noMoreRecOpen()
 {
     uint8_t noMore = 1;
-    for (uint8_t a = 0; a < 8; a++)
+    for (uint8_t a = 0; a < kAllTracks; a++)
     {
         if (player.track[a].recOpen)
         {
@@ -3396,6 +3403,7 @@ AUDIO_CORE_RAM void Sequencer::cancelFxes()
 void Sequencer::cancelFxes(int8_t track)
 {
     player.track[track].roll.reset();
+    player.track[track].arp.reset();
 }
 
 AUDIO_CORE_RAM void Sequencer::killFxOnSlot(uint8_t row, uint8_t slot)
@@ -3436,7 +3444,7 @@ void Sequencer::setPerformanceMidiTune(uint8_t tr, int8_t value)
 
 void Sequencer::setPerformanceMidiVolume(int track, int value)
 {
-    assert(track <= kAllTracks);
+    assert(track < kAllTracks);
     assert(value >= strPlayer::strPlayerTrack::strPerformanceMidiVolumeFx::minValue &&
            value <= strPlayer::strPlayerTrack::strPerformanceMidiVolumeFx::maxValue);
 

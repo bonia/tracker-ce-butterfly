@@ -17,7 +17,7 @@ void fromToSwap(int16_t& from, int16_t& to)
 {
     if (to < from)
     {
-        uint8_t buff;
+        int16_t buff;
         buff = from;
         from = to;
         to = buff;
@@ -1981,7 +1981,7 @@ void Sequencer::makeFxValLabelWithAlgin(char* ptr,
         }
         case fx.FX_TYPE_ARP:
         {
-            valAfterCorrection = clamp<int>(valAfterCorrection, 0, arpFxLabels_count);
+            valAfterCorrection = clamp<int>(valAfterCorrection, 0, arpFxLabels_count - 1);
             strncpy(ptr,
                     align != fxValLabelAlign_center
                       ? arpFxLabels[valAfterCorrection]

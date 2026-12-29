@@ -363,12 +363,7 @@ void envelopeGenerator::calc()
             envTemp.phase = phase_sustain;
         }
 
-        else if (keyPressed && _loop)
-        {
-            envTemp.timer = 0;
-            envTemp.phase = phase_release;
-        }
-        // puszczony, przechodzimy do release
+        // loop albo puszczony, przechodzimy do release
         else
         {
             envTemp.timer = 0;

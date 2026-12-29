@@ -13,8 +13,8 @@ const uint8_t padBoard[48] = {
 
 uint8_t cMtPadBoard::convertPadToNote(uint8_t pad)
 {
-    if (pad > 48)
-        pad = 48;
+    if (pad > 47)
+        pad = 47;
     return padNotes[padBoard[pad]];
 }
 

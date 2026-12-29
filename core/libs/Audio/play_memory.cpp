@@ -1334,7 +1334,7 @@ AUDIO_CORE_FLASH void AudioPlayMemory::setSlidePitch(bool upOrDown, uint8_t dstV
 
         float maxPitch =
           (currentPlayMode == playModeWavetable) ? wt_notes[MAX_NOTE - 1] : notes[MAX_NOTE - 1];
-        clamp(localPitch1, localPitch2, maxPitch);
+        localPitch1 = std::min(localPitch1, maxPitch);
 
         AudioNoInterrupts();
         constrainsInSamples.pitchSmoothing = (uint32_t)((float)time_ms * 44.117f);

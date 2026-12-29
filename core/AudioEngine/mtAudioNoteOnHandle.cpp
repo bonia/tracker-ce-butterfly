@@ -256,9 +256,9 @@ AUDIO_CORE_RAM void playerEngine::noteOffFade()
     {
         uint8_t curLoop = mtProject.instrument[currentInstrument_idx].envelope[i].loop;
         if ((curLoop == 0 || curLoop == 2) &&
-            (!trackControlParameter[(int)controlType::sequencerMode][i]) &&
-            (!trackControlParameter[(int)controlType::sequencerMode2][i]) &&
-            (!trackControlParameter[(int)controlType::performanceMode][i]))
+            (!trackControlParameter[(int)controlType::sequencerMode][envelopesControlValue[i]]) &&
+            (!trackControlParameter[(int)controlType::sequencerMode2][envelopesControlValue[i]]) &&
+            (!trackControlParameter[(int)controlType::performanceMode][envelopesControlValue[i]]))
         {
             envelopePtr[i]->stop();
         }
@@ -325,9 +325,9 @@ AUDIO_CORE_RAM void playerEngine::noteOffOrdinary()
         {
             uint8_t curLoop = mtProject.instrument[currentInstrument_idx].envelope[i].loop;
             if ((curLoop == 0 || curLoop == 2) &&
-                (!trackControlParameter[(int)controlType::sequencerMode][i]) &&
-                (!trackControlParameter[(int)controlType::sequencerMode2][i]) &&
-                (!trackControlParameter[(int)controlType::performanceMode][i]))
+                (!trackControlParameter[(int)controlType::sequencerMode][envelopesControlValue[i]]) &&
+                (!trackControlParameter[(int)controlType::sequencerMode2][envelopesControlValue[i]]) &&
+                (!trackControlParameter[(int)controlType::performanceMode][envelopesControlValue[i]]))
             {
                 envelopePtr[i]->stop();
             }
@@ -604,7 +604,8 @@ void playerEngine::handleInitFxNoteOnEnvelope(uint8_t n)
             uint8_t curLoop = mtProject.instrument[currentInstrument_idx].envelope[n].loop;
             if (curLoop == 1 || curLoop == 3)
             {
-                if (trackControlParameter[(int)controlType::performanceMode][n])
+                if (trackControlParameter[(int)controlType::performanceMode]
+                                         [envelopesControlValue[n]])
                 {
                     switch (n)
                     {
@@ -618,10 +619,10 @@ void playerEngine::handleInitFxNoteOnEnvelope(uint8_t n)
                             changePositionLfoRatePerformanceMode(performanceMod.lfoPositionRate);
                             break;
                         case envPan:
-                            changePositionLfoRatePerformanceMode(performanceMod.lfoPanningRate);
+                            changePanningLfoRatePerformanceMode(performanceMod.lfoPanningRate);
                             break;
                         case envFinetune:
-                            changePositionLfoRatePerformanceMode(performanceMod.lfoFinetuneRate);
+                            changeFinetuneLfoRatePerformanceMode(performanceMod.lfoFinetuneRate);
                             break;
                     }
                 }
@@ -657,7 +658,7 @@ void playerEngine::handleInitFxNoteOnAmpEnvelope()
             if (trackControlParameter[(int)controlType::performanceMode]
                                      [(int)parameterList::lfoAmp])
             {
-                changeCutoffLfoRatePerformanceMode(performanceMod.lfoAmpRate);
+                changeAmpLfoRatePerformanceMode(performanceMod.lfoAmpRate);
             }
         }
     }

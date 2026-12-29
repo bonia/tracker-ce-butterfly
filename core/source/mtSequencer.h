@@ -537,6 +537,7 @@ class Sequencer
             {
                 bool isActive = 0;
                 int8_t tune = 0;
+                int8_t sentTune = 0; // how much stepSent.note was changed by tune
 
             } tuneMidi;
 

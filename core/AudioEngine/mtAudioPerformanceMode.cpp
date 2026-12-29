@@ -246,7 +246,7 @@ void playerEngine::changePointsPerformanceMode(int32_t spValue, int32_t epValue)
                 if ((int32_t)(endPoint - 1 - loopSize) < (int32_t)startPoint)
                 {
                     loopPoint1 = startPoint + 1;
-                    loopPoint2 = startPoint + loopSize;
+                    loopPoint2 = loopPoint1 + loopSize;
                     endPoint =
                       loopPoint2 < SAMPLE_POINT_POS_MAX ? loopPoint2 + 1 : SAMPLE_POINT_POS_MAX;
                 }
@@ -409,7 +409,7 @@ void playerEngine::changeWavetableWindowPerformanceMode(int16_t value)
                                   // sie wczesniej z funkcji
     }
 
-    uint32_t wavetableWindow;
+    int32_t wavetableWindow;
 
     if (trackControlParameter[(int)controlType::sequencerMode]
                              [(int)parameterList::wavetablePosition] ||
@@ -419,21 +419,18 @@ void playerEngine::changeWavetableWindowPerformanceMode(int16_t value)
     else
         wavetableWindow = mtProject.instrument[currentInstrument_idx].wavetableCurrentWindow;
 
+    const int32_t windowNumber =
+      (int32_t)mtProject.instrument[currentInstrument_idx].sample.wavetableWindowNumber;
+
     int32_t valueMap =
       mapClamped<int>(value,
                       -100,
                       100,
-                      -mtProject.instrument[currentInstrument_idx].sample.wavetableWindowNumber,
-                      mtProject.instrument[currentInstrument_idx].sample.wavetableWindowNumber);
+                      -windowNumber,
+                      windowNumber);
 
-    if (wavetableWindow + valueMap >=
-        mtProject.instrument[currentInstrument_idx].sample.wavetableWindowNumber)
-        currentPerformanceValues.wavetablePosition =
-          mtProject.instrument[currentInstrument_idx].sample.wavetableWindowNumber - 1;
-    else if (wavetableWindow + valueMap < 0)
-        currentPerformanceValues.wavetablePosition = 0;
-    else
-        currentPerformanceValues.wavetablePosition = wavetableWindow + valueMap;
+    currentPerformanceValues.wavetablePosition =
+      std::max<int32_t>(std::min<int32_t>(wavetableWindow + valueMap, windowNumber - 1), 0);
 
     trackControlParameter[(int)controlType::performanceMode]
                          [(int)parameterList::wavetablePosition] = 1;
@@ -462,7 +459,7 @@ void playerEngine::changeGranularPositionPerformanceMode(int16_t value)
                                   // sie wczesniej z funkcji
     }
 
-    uint32_t granularPosition;
+    int32_t granularPosition;
 
     if (trackControlParameter[(int)controlType::sequencerMode]
                              [(int)parameterList::granularPosition] ||

@@ -192,8 +192,6 @@ void cPerformEngine::fillSlotFxValue(uint8_t slot, uint8_t row, char* value)
         {
             if (fx_value == 0)
                 strcpy(value, "---");
-            else if (fx_value > 0)
-                sprintf(value, "%d", fx_value);
             else
                 sprintf(value, "%d", fx_value);
         }

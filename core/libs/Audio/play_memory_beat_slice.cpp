@@ -6,10 +6,12 @@ AUDIO_CORE_FLASH void AudioPlayMemory::playBeatSlice(uint8_t instrIdx, int8_t no
 {
     AudioNoInterrupts();
 
-    uint8_t localSlice;
-    FIRST_BEAT_SLICE_NOTE;
+    if (instrIdx > kSampleInstrumentsCount - 1)
+        instrIdx = kSampleInstrumentsCount - 1;
 
-    if (note < FIRST_BEAT_SLICE_NOTE)
+    uint8_t localSlice;
+
+    if (note < FIRST_BEAT_SLICE_NOTE || mtProject.instrument[instrIdx].sliceNumber == 0)
         localSlice = 0;
     else if (note > (FIRST_BEAT_SLICE_NOTE + mtProject.instrument[instrIdx].sliceNumber - 1))
         localSlice = mtProject.instrument[instrIdx].sliceNumber - 1;
@@ -18,10 +20,8 @@ AUDIO_CORE_FLASH void AudioPlayMemory::playBeatSlice(uint8_t instrIdx, int8_t no
 
     note = 60; // zerowy pitch
 
-    if (instrIdx > kSampleInstrumentsCount - 1)
-        instrIdx = kSampleInstrumentsCount - 1;
-
-    lastInstrIdxInPlay = currentInstrIdx;
+    lastInstrIdxInPlay = currentInstrIdxInPlay;
+    currentInstrIdxInPlay = instrIdx;
     currentInstrIdx = instrIdx;
 
     refreshStartParameters();
