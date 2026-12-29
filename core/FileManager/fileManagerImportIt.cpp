@@ -289,7 +289,7 @@ uint32_t cFileManager::getFileVariable(uint32_t subFileOffset, uint32_t offset, 
 
     uint8_t loadStatus = fileTransfer.loadFileToMemory(impFileData.path,
                                                        byteBuffer,
-                                                       sizeof(varSize),
+                                                       varSize,
                                                        fileOffset,     // fileOffset
                                                        fileWholeOnce); // fileDivIntoParts
 
@@ -382,10 +382,13 @@ void cFileManager::importItFile_ProcessInstruments()
 #if DEBUGMOD
         LOG(instr->sample.file_name);
 #endif
-        if (strlen(nameBuffer) > 0)
+        if (nameBuffer[0] != 0)
         {
-            strcpy(instr->sample.file_name, nameBuffer);
-            instr->sample.file_name[31] = 0;
+            // the name in the file can have no terminator
+            snprintf(instr->sample.file_name,
+                     sizeof(instr->sample.file_name),
+                     "%.26s",
+                     nameBuffer);
         }
         else
         {
@@ -553,6 +556,9 @@ void cFileManager::importItFile_LoadSamples()
                 uint32_t totalToRead = instr->sample.length * 2;
                 if ((mtProject.used_memory + instr->sample.length * 2) > SAMPLE_MEMORY_SIZE)
                 {
+                    // no place for this sample and for the next ones
+                    instr->isActive = 0;
+                    instr->sample.length = 0;
                     moveToNextOperationStep();
                     return;
                 }
@@ -610,6 +616,9 @@ void cFileManager::importItFile_LoadSamples()
                 uint32_t totalToRead = instr->sample.length;
                 if ((mtProject.used_memory + instr->sample.length * 2) > SAMPLE_MEMORY_SIZE)
                 {
+                    // no place for this sample and for the next ones
+                    instr->isActive = 0;
+                    instr->sample.length = 0;
                     moveToNextOperationStep();
                     return;
                 }
@@ -637,14 +646,23 @@ void cFileManager::importItFile_LoadSamples()
                     totalToRead -= bytesToRead;
                 }
 
-                if (C5Speed == 22050)
+                if (C5Speed == 44100)
                 {
                 }
                 else
                 {
-                    float noteTune = 12 * log2((float)C5Speed / (float)22050);
+                    // every 8bit sample becomes one 16bit sample, so the rate is the same as for 16bit
+                    float noteTune = 12 * log2((float)C5Speed / (float)44100);
 
-                    instr->tune = clamp<int>(noteTune, -24, 24);
+                    if (abs(noteTune) >= 25)
+                    {
+                        instrumentTuneCorrection[processedInstrument] = noteTune;
+                    }
+                    else
+                    {
+                        instr->tune = clamp<int>(noteTune, -24, 24);
+                    }
+
                     instr->fineTune = clamp<int>((noteTune - ((int8_t)noteTune)) * 100, -100, 100);
 #if DEBUGMOD
                     LOGF("tune= %d, fine= %d\n", instr->tune, instr->fineTune);
@@ -709,7 +727,6 @@ void cFileManager::importItFile_ProcessPatterns()
         processedPattern++;
         if (processedPattern >= PatNum)
         {
-            moveToNextOperationStep();
             moveToNextOperationStep();
             processedInstrument = 0;
         }
@@ -871,6 +888,9 @@ void cFileManager::importItFile_ProcessPattern(uint32_t patternOffset,
         }
         else
         {
+            // a field that is not in the file is empty, it is not taken from the previous channel
+            bool hasNote = false;
+            instrument = 0;
 
             channel = (channelvariable - 1) & 63;
             if (channel >= 64)
@@ -893,6 +913,7 @@ void cFileManager::importItFile_ProcessPattern(uint32_t patternOffset,
             if (maskvariable & 1)
             {
                 note = importItFile_getNextPatternByte();
+                hasNote = true;
                 lastNote[channel] = note;
             }
             if (maskvariable & 2)
@@ -916,6 +937,7 @@ void cFileManager::importItFile_ProcessPattern(uint32_t patternOffset,
             if (maskvariable & 16)
             {
                 note = lastNote[channel];
+                hasNote = true;
             }
             if (maskvariable & 32)
             {
@@ -939,12 +961,26 @@ void cFileManager::importItFile_ProcessPattern(uint32_t patternOffset,
             //							command,
             //							commandValue);
 
-            if ((instrument - 1) <= kSampleInstrumentsCount - 1)
+            if (instrument == 0) // a note without an instrument uses the last one
             {
-                note = clamp<int>(note + instrumentTuneCorrection[instrument - 1], 0, 127);
+                instrument = lastInstrument[channel];
             }
 
-            importItFile_setStep(row, channel, note, volume, instrument, 0, 0);
+            int stepNote = Sequencer::STEP_NOTE_EMPTY;
+            if (hasNote)
+            {
+                if (note == 255)
+                    stepNote = Sequencer::STEP_NOTE_OFF_DEFAULT;
+                else if (note == 254)
+                    stepNote = Sequencer::STEP_NOTE_OFF_CUT;
+                else if (note >= 120)
+                    stepNote = Sequencer::STEP_NOTE_OFF_FADE;
+                else if (instrument > 0 && instrument <= kSampleInstrumentsCount)
+                    stepNote =
+                      clamp<int>(note + instrumentTuneCorrection[instrument - 1], 0, 127);
+            }
+
+            importItFile_setStep(row, channel, stepNote, volume, instrument, 0, 0);
 
             volume = -1;
         }
@@ -958,7 +994,7 @@ void cFileManager::importItFile_ProcessPattern(uint32_t patternOffset,
 
 void cFileManager::importItFile_setStep(uint8_t step,
                                         uint8_t track,
-                                        uint8_t note,
+                                        int8_t note,
                                         int16_t volume,
                                         uint8_t instrument,
                                         uint8_t fx,
@@ -969,7 +1005,7 @@ void cFileManager::importItFile_setStep(uint8_t step,
         return;
     if (track > kAllTracks - 1)
         return;
-    if (instrument > kSampleInstrumentsCount - 1 || instrument == 0)
+    if (note >= 0 && (instrument > kSampleInstrumentsCount || instrument == 0))
         return;
 
     Sequencer::strPattern::strTrack::strStep* pattStep =
@@ -977,7 +1013,8 @@ void cFileManager::importItFile_setStep(uint8_t step,
 
     //	if (volume > 0) Serial.printf("volume: %d\n", volume);
     pattStep->note = note;
-    pattStep->instrument = instrument - 1;
+    if (note >= 0)
+        pattStep->instrument = instrument - 1;
 
     // Volume ranges from 0->64
     if (volume >= 0 && volume <= 64)

@@ -94,8 +94,6 @@ void cTextBox::update()
     uint8_t lines_max = (height / lines_step) - 1;
     int16_t lines_space = font->height;
 
-    int16_t text_y;
-
     if (style & controlStyleCenterX)
     {
         border_x = posX - (width / 2);
@@ -103,7 +101,6 @@ void cTextBox::update()
     if (style & controlStyleCenterY)
     {
         border_y = posY - (height / 2);
-        text_y = text_y + lines_space + font->height / 2;
     }
 
     if (style & controlStyleBackground)

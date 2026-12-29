@@ -668,7 +668,7 @@ class cFileManager
     void importItFile_setPattern(uint8_t index, uint8_t length);
     void importItFile_setStep(uint8_t step,
                               uint8_t track,
-                              uint8_t note,
+                              int8_t note,
                               int16_t volume,
                               uint8_t instrument,
                               uint8_t fx,

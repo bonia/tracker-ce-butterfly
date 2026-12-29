@@ -40,7 +40,7 @@ struct strImportModFile
 struct strModFileData
 {
 
-    char sampleName[modSampleNameSize];
+    char sampleName[modSampleNameSize + 1]; // the name in the file can have no terminator
     uint16_t sampleLengthInWords = 0;
     uint8_t finetune = 0;
 
@@ -219,7 +219,7 @@ void cFileManager::importModFile_Init()
     if (loadStatus == fileTransferEnd)
     {
 
-        if (strstr(byteBuffer, "M.K.") != NULL)
+        if (memcmp(byteBuffer, "M.K.", 4) == 0)
         {
             modFileData.instrumentsCount = 31;
             modFileData.channelsCount = 4;
@@ -642,8 +642,9 @@ void cFileManager::importModFile_ImportWave()
             moveToNextOperationStep();
         }
     }
-    else
+    else if (loadStatus >= fileTransferError)
     {
+        stopOperationWithError(fmImportModError);
     }
 
     //	instr->sample.address = modSampleData.sampleLengthInWords;

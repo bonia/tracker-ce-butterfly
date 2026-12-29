@@ -376,8 +376,8 @@ class cSampleEditor : public ModuleBase
     //*******************
     cSampleEditor()
     {
-        label[8] = { -1 };
-        bar[8] = { -1 };
+        std::fill(std::begin(label), std::end(label), -1);
+        std::fill(std::begin(bar), std::end(bar), -1);
         for (int i = 0; i < kEffectPageParams; i++)
         {
             paramList[i] = -1;

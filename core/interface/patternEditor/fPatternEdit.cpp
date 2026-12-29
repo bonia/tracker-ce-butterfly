@@ -1558,7 +1558,7 @@ void cPatternEditor::setPlayheadRangeFromSelection()
 
 void cPatternEditor::changeFillData(int16_t value, bool rollListOver)
 {
-    if (fillPlace < 0 && fillPlace > 5)
+    if (fillPlace < 0 || fillPlace > 5)
         return;
 
     int16_t* ptrVal;

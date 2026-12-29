@@ -131,18 +131,24 @@ void mtAudioExport::callBackExternalSettings()
 }
 void mtAudioExport::finishRender()
 {
+    if (renderFinished) // cancelled because of an error
+        return;
 
     sequencer.stop();
 
     if (exportOnlyMaster()) // master tu sie konczy
     {
         saveMasterBufferToSD(1);
+        if (renderFinished)
+            return;
         status = statusIdle;
         callBackExternalSettings();
     }
     else // stemy teraz raw do wav
     {
         saveRawStemsBufferToSD(1);
+        if (renderFinished)
+            return;
         status = statusRawToWavs_init;
     }
 
@@ -282,7 +288,7 @@ void mtAudioExport::runSequence()
         case exportSong:
 
             songLength = 0;
-            while (mtProject.song.playlist[songLength] && songLength < SONG_MAX)
+            while (songLength < SONG_MAX && mtProject.song.playlist[songLength])
                 songLength++;
 
             sequencer.playSongFromPosition(0);
@@ -354,10 +360,10 @@ void mtAudioExport::saveMasterBufferToSD(uint8_t closeFile)
             uint8_t* ptrWrite;
             ptrWrite = (uint8_t*)renderBuffer;
 
-            int32_t written = fileSystem->writeFile(
-              ptrWrite, AUDIO_BLOCK_SAMPLES * 2 * 2 * blocksBuffered, wavStemsFile);
+            const int32_t bytesToWrite = AUDIO_BLOCK_SAMPLES * 2 * 2 * blocksBuffered;
+            int32_t written = fileSystem->writeFile(ptrWrite, bytesToWrite, wavStemsFile);
 
-            if (written < 0)
+            if (written != bytesToWrite) // less is written when the card is full
             {
                 handleError(2);
                 return;
@@ -367,6 +373,7 @@ void mtAudioExport::saveMasterBufferToSD(uint8_t closeFile)
         else
         {
             handleError(2);
+            return;
         }
     }
 
@@ -418,7 +425,12 @@ void mtAudioExport::saveRawStemsBufferToSD(uint8_t closeFile)
         // do zaspisu caly bufor
         uint8_t* ptrWrite = (uint8_t*)renderBuffer[0][0];
 
-        fileSystem->writeFile(ptrWrite, numOfBlocksInMultiblock * sizeofAudioBlock, rawStemsFile);
+        const int32_t bytesToWrite = numOfBlocksInMultiblock * sizeofAudioBlock;
+        if (fileSystem->writeFile(ptrWrite, bytesToWrite, rawStemsFile) != bytesToWrite)
+        {
+            handleError(2);
+            return;
+        }
 
         multipacketsInRawTotal++;
         lastMultipacketBlocksCount = blocksBuffered;
@@ -477,8 +489,14 @@ void mtAudioExport::rawToWavs_init()
     raw.currentMultipacket = 0;
     raw.totalPacketProcessed = 0;
 
-    [[maybe_unused]] auto [isOpen, fileHandle] =
+    auto [isOpen, fileHandle] =
       fileSystem->openFile(stemsRawPath, FileSystem::FileOpenMode::kRead, &rawStemsFile);
+
+    if (!isOpen)
+    {
+        handleError(3);
+        return;
+    }
 
     status = statusRawToWavs_startWav;
 }
@@ -493,10 +511,14 @@ void mtAudioExport::rawToWavs_startWav()
     if (raw.stemIndex < stem_totalCount)
     {
         // plik wav docelowy
-        [[maybe_unused]] auto [isOpen, fileHandle] = fileSystem->openFile(
+        auto [isOpen, fileHandle] = fileSystem->openFile(
           stemsPaths[raw.stemIndex], FileSystem::FileOpenMode::kWriteCreateNew, &wavStemsFile);
 
-        fileSystem->writeFile((void*)renderBuffer, 44, wavStemsFile);
+        if (!isOpen || fileSystem->writeFile((void*)renderBuffer, 44, wavStemsFile) != 44)
+        {
+            handleError(3);
+            return;
+        }
 
         status = statusRawToWavs_update;
     }
@@ -520,7 +542,11 @@ void mtAudioExport::rawToWavs_update()
         uint32_t bytesToWrite = (raw.currentMultipacket == multipacketsInRawTotal - 1)
                                   ? (lastMultipacketBlocksCount * sizeofAudioBlock)
                                   : sizeofPacket;
-        fileSystem->writeFile(buff, bytesToWrite, wavStemsFile);
+        if (fileSystem->writeFile(buff, bytesToWrite, wavStemsFile) != (int32_t)bytesToWrite)
+        {
+            handleError(3);
+            return;
+        }
 
         raw.currentMultipacket++;
         raw.totalPacketProcessed++;
@@ -761,6 +787,12 @@ void mtAudioExport::cancel()
 {
     sequencer.stop();
     status = statusIdle;
+    renderFinished = true;
+
+    if (fileSystem->isFileOpen(wavStemsFile))
+        fileSystem->closeFile(wavStemsFile, false);
+    if (fileSystem->isFileOpen(rawStemsFile))
+        fileSystem->closeFile(rawStemsFile, false);
 
     for (uint8_t tr = 0; tr < stem_totalCount; tr++)
     {
@@ -814,7 +846,7 @@ uint8_t mtAudioExport::getProgress()
         case exportPattern:
         {
             float renderProgress =
-              (sequencer.getActualPos() * 100) / (sequencer.getPatternLength() - 1);
+              (sequencer.getActualPos() * 100) / std::max<int>(sequencer.getPatternLength() - 1, 1);
 
             if (exportOnlyMaster())
             {
@@ -835,9 +867,9 @@ uint8_t mtAudioExport::getProgress()
             float renderProgress =
               mapClamped<int>(sequencer.getActualPos(),
                               0,
-                              sequencer.getPatternLength() - 1,
-                              (mtProject.song.playlistPos * 100) / (songLength),
-                              ((mtProject.song.playlistPos + 1) * 100) / (songLength));
+                              std::max<int>(sequencer.getPatternLength() - 1, 1),
+                              (mtProject.song.playlistPos * 100) / std::max<int>(songLength, 1),
+                              ((mtProject.song.playlistPos + 1) * 100) / std::max<int>(songLength, 1));
             if (exportOnlyMaster())
             {
                 return renderProgress;
@@ -857,7 +889,7 @@ uint8_t mtAudioExport::getProgress()
 
             break;
         default:
-            return (sequencer.getActualPos() * 100) / (sequencer.getPatternLength() - 1);
+            return (sequencer.getActualPos() * 100) / std::max<int>(sequencer.getPatternLength() - 1, 1);
             break;
     }
 }
