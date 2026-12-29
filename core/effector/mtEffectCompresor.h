@@ -27,8 +27,6 @@ class mtEffectCompresor : public mtEffect
     {
         float inputRms;
         float filteredLinearGain;
-        float logarythmicInput;
-        float logarythmicGain;
         float linearGain;
         float filterCoeff;
         int16_t* srcAddr;
@@ -36,7 +34,7 @@ class mtEffectCompresor : public mtEffect
     } channelParams[kChannels];
 
     float compressorThreshold;
-    float compressorSlope;
+    float gainExponent;
     float attackCoeff;
     float releaseCoeff;
     float timeAverageCoeff;

@@ -28,8 +28,9 @@ bool mtEffectCompresor::startProcess()
         channelParams[channel].filteredLinearGain = 1.0f;
     }
 
-    compressorThreshold = (float)interfaceParams.threshold;
-    compressorSlope = 1.0f - (1.0f / interfaceParams.ratio);
+    // the threshold is in dB, the level of the input is a mean of squares
+    compressorThreshold = powf(10.0f, interfaceParams.threshold / 10.0f);
+    gainExponent = -0.5f * (1.0f - (1.0f / interfaceParams.ratio));
     attackCoeff = 1 - expf(-2.2f * (1000.0f / (44100.0f * interfaceParams.attack)));
     releaseCoeff = 1 - expf(-2.2f * (1000.0f / (44100.0f * interfaceParams.release)));
     timeAverageCoeff = 0.002f;
@@ -66,15 +67,13 @@ int32_t mtEffectCompresor::processBlock()
 
             channelParams[channel].inputRms =
               (1 - timeAverageCoeff) * channelParams[channel].inputRms +
-              timeAverageCoeff * powf(normalizedInput, 2);
+              timeAverageCoeff * normalizedInput * normalizedInput;
 
-            channelParams[channel].logarythmicInput = 10 * log10f(channelParams[channel].inputRms);
-            channelParams[channel].logarythmicGain = std::min<float>(
-              compressorSlope * (compressorThreshold - channelParams[channel].logarythmicInput),
-              0.0f);
-
+            // powf is slow, below the threshold the gain is always 1
             channelParams[channel].linearGain =
-              powf(10.0f, channelParams[channel].logarythmicGain / 20.0f);
+              channelParams[channel].inputRms > compressorThreshold
+                ? powf(channelParams[channel].inputRms / compressorThreshold, gainExponent)
+                : 1.0f;
 
             channelParams[channel].filterCoeff =
               channelParams[channel].linearGain < channelParams[channel].filteredLinearGain

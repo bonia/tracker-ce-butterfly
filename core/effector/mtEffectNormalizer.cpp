@@ -1,5 +1,7 @@
 #include "mtEffectNormalizer.h"
 #include "util_math.h"
+#include <algorithm>
+
 mtEffectNormalizer sampleEditorNormalizer;
 
 void mtEffectNormalizer::setParameter(float& value, int idx)
@@ -12,13 +14,19 @@ bool mtEffectNormalizer::startProcess()
 {
     length = confirmed[0].selection.length;
 
+    // one gain for all channels, otherwise the stereo balance would change
+    int max_peak = 0;
+    for (int channel = 0; channel < kChannels; channel++)
+    {
+        max_peak = std::max(max_peak, find_max(confirmed[channel].selection.addr, length));
+    }
+    const int norm_peak = map<int>(norm_level, 0, 100, 0, MAX_SIGNED_16BIT);
+
     for (int channel = 0; channel < kChannels; channel++)
     {
         channelParams[channel].srcAddr = confirmed[channel].selection.addr;
         channelParams[channel].dstAddr = processed[channel].selection.addr;
-        int max_peak = find_max(channelParams[channel].srcAddr, length);
-        int norm_peak = map<int>(norm_level, 0, 100, 0, MAX_SIGNED_16BIT);
-        channelParams[channel].amp = (float)norm_peak / max_peak;
+        channelParams[channel].amp = (max_peak > 0) ? (float)norm_peak / max_peak : 1.0f;
     }
 
     processedSamples = 0;

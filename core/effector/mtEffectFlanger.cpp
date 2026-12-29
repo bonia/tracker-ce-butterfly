@@ -58,20 +58,18 @@ int32_t mtEffectFlanger::processBlock()
 
     uint32_t dif = length - processedSamples;
     uint32_t processedBlockLength = dif > 8192 ? 8192 : dif;
-    uint32_t processingNumber = processedBlockLength / 128;
     for (int channel = 0; channel < kChannels; channel++)
     {
-        for (int i = 0; i < (int)processingNumber; i++)
-        {
-            calculate(channelParams[channel].srcAddr, channelParams[channel].dstAddr, channel);
-            channelParams[channel].srcAddr += 128;
-            channelParams[channel].dstAddr += 128;
-        }
+        calculate(channelParams[channel].srcAddr,
+                  channelParams[channel].dstAddr,
+                  processedBlockLength,
+                  channel);
+        channelParams[channel].srcAddr += processedBlockLength;
+        channelParams[channel].dstAddr += processedBlockLength;
     }
 
     if (processedBlockLength < 8192)
     {
-        processedBlockLength = processingNumber * 128;
         state = 0;
     }
 
@@ -96,23 +94,19 @@ bool mtEffectFlanger::getProcessState()
 }
 uint32_t mtEffectFlanger::getExpectedProcessLength()
 {
-    return confirmed[0].selection.length - confirmed[0].selection.length % 128;
+    return confirmed[0].selection.length;
 }
 
-void mtEffectFlanger::calculate(int16_t* src, int16_t* dst, int channel) // process 128 samples
+void mtEffectFlanger::calculate(int16_t* src, int16_t* dst, int samples, int channel)
 {
-    constexpr uint16_t PROCESSED_BLOCK_LENGTH = 128;
     constexpr int FLANGE_DELAY_PASSTHRU = 0;
     int idx;
     int16_t frac;
     int idx1;
-    int16_t tempBuf[PROCESSED_BLOCK_LENGTH];
-
-    memcpy(tempBuf, src, 2 * PROCESSED_BLOCK_LENGTH);
 
     if (channelParams[channel].delay_offset_idx == FLANGE_DELAY_PASSTHRU)
     {
-        for (int i = 0; i < PROCESSED_BLOCK_LENGTH; i++)
+        for (int i = 0; i < samples; i++)
         {
             channelParams[channel].l_circ_idx++;
             if (channelParams[channel].l_circ_idx >= delay_length)
@@ -122,7 +116,7 @@ void mtEffectFlanger::calculate(int16_t* src, int16_t* dst, int channel) // proc
         }
         return;
     }
-    for (int i = 0; i < PROCESSED_BLOCK_LENGTH; i++)
+    for (int i = 0; i < samples; i++)
     {
         channelParams[channel].l_circ_idx++;
 
@@ -133,7 +127,7 @@ void mtEffectFlanger::calculate(int16_t* src, int16_t* dst, int channel) // proc
         frac = SIN_Q15((int16_t)((channelParams[channel].l_delay_rate_index >> 16) & 0x7fff));
         idx = (frac * delay_depth) >> 15;
         idx = channelParams[channel].l_circ_idx - (channelParams[channel].delay_offset_idx + idx);
-        if (idx < 0)
+        while (idx < 0) // offset + depth can be longer than the delay line
             idx += delay_length;
         if (idx >= delay_length)
             idx -= delay_length;

@@ -43,7 +43,8 @@ bool mtEffectDelay::startProcess()
         {
             channelParams[channel].sourceVoicePointer[i] = confirmed[channel].selection.addr;
             channelParams[channel].feedbackVoiceMult[i] = powf(effectDelayParams.feedback, i);
-            channelParams[channel].lastIndexInVoice[i] = i * timeInSamples;
+            // position at which the next voice starts
+            channelParams[channel].nextVoiceStart[i] = (i + 1) * timeInSamples;
         }
         channelParams[channel].processedSamples = 0;
     }
@@ -65,7 +66,7 @@ int32_t mtEffectDelay::processBlock()
         {
             if ((channelParams[channel].sourceVoicePointer[lastVoiceIdx] <
                  channelParams[channel].lastSrcAddr) &&
-                (channelParams[channel].processedSamples <= EDIT_BUFF_SIZE / 2))
+                (channelParams[channel].processedSamples < EDIT_BUFF_SIZE / 2))
             {
                 int32_t currentSum = 0;
 
@@ -88,17 +89,16 @@ int32_t mtEffectDelay::processBlock()
                 processedBlockLength++;
                 channelParams[channel].processedSamples++;
 
-                if ((channelParams[channel].processedSamples >
+                if ((channelParams[channel].lastActiveVoiceIdx < lastVoiceIdx) &&
+                    (channelParams[channel].processedSamples >=
                      channelParams[channel]
-                       .lastIndexInVoice[channelParams[channel].lastActiveVoiceIdx]))
+                       .nextVoiceStart[channelParams[channel].lastActiveVoiceIdx]))
                     channelParams[channel].lastActiveVoiceIdx++;
                 if (channelParams[channel]
                       .sourceVoicePointer[channelParams[channel].firstActiveVoiceIdx] >=
                     channelParams[channel].lastSrcAddr)
                     channelParams[channel].firstActiveVoiceIdx++;
 
-                if (channelParams[channel].lastActiveVoiceIdx > MAX_DELAY_VOICE_NUMBER - 1)
-                    channelParams[channel].lastActiveVoiceIdx = MAX_DELAY_VOICE_NUMBER - 1;
                 if (channelParams[channel].firstActiveVoiceIdx > MAX_DELAY_VOICE_NUMBER - 1)
                     channelParams[channel].firstActiveVoiceIdx = MAX_DELAY_VOICE_NUMBER - 1;
             }
@@ -127,7 +127,7 @@ uint32_t mtEffectDelay::getExpectedProcessLength()
     constexpr float MILISECOND_TIME = 44.1f;
     uint32_t timeInSamples = (uint32_t)((float)effectDelayParams.time * MILISECOND_TIME);
 
-    return confirmed[0].selection.length + (lastVoiceIdx - 1) * timeInSamples;
+    return confirmed[0].selection.length + lastVoiceIdx * timeInSamples;
 }
 
 void mtEffectDelay::calcLastVoiceIdx()

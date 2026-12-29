@@ -94,8 +94,7 @@ int32_t mtEffectOverdrive::processBlock()
                     const float in = (float)*channelParams[channel].srcAddr / INT16_MAX;
                     const float inSign = in >= 0 ? 1 : -1;
 
-                    outVal =
-                      (inSign * (M_E - exp(1.0f - gainNorm * in * inSign)) / M_E) * INT16_MAX;
+                    outVal = inSign * (1.0f - expf(-gainNorm * in * inSign)) * INT16_MAX;
                     break;
                 }
                 case RECIPROCAL:
@@ -103,7 +102,7 @@ int32_t mtEffectOverdrive::processBlock()
                     const float in = (float)*channelParams[channel].srcAddr / INT16_MAX;
                     const float inSign = in == 0 ? 0 : (in >= 0 ? 1 : -1);
 
-                    outVal = inSign * (1 - 1 / (abs(gainNorm * in) + 1)) * INT16_MAX;
+                    outVal = inSign * (1.0f - 1.0f / (fabsf(gainNorm * in) + 1.0f)) * INT16_MAX;
                     break;
                 }
                 default: assert(0);

@@ -45,12 +45,15 @@ void mtEffectEQ::setParameter(float& value, int idx)
 
 void mtEffectEQ::initContext(EqContext* ctx, float freq, float bandwidth, float level)
 {
-    ctx->z1 = 0;
-    ctx->z2 = 0;
+    ctx->last = 0;
+    ctx->change = 0;
     // remap level +- 12db => gain 1-4 peak, 0-1 notch
     ctx->gain = level >= 0 ? (1 + level * 3 / 12) : (1 + level * 0.8 / 12);
-    ctx->d = cos(2 * M_PI * freq / AUDIO_SAMPLE_RATE_EXACT);
-    ctx->c = tan(M_PI * bandwidth / AUDIO_SAMPLE_RATE_EXACT);
+    const double d = cos(2 * M_PI * freq / AUDIO_SAMPLE_RATE_EXACT);
+    const double c = tan(M_PI * bandwidth / AUDIO_SAMPLE_RATE_EXACT);
+    const double a = (1.0 - c) / (1.0 + c);
+    ctx->a = a;
+    ctx->b = (1.0 + a) * (1.0 - d);
 }
 
 bool mtEffectEQ::startProcess()
@@ -85,25 +88,16 @@ bool mtEffectEQ::startProcess()
 // https://pdfs.semanticscholar.org/3170/8e375695e99ac4565891e10c9b8ad2333f4d.pdf
 float mtEffectEQ::computeSample(EqContext* p, float in)
 {
-    float z1 = p->z1, z2 = p->z2, c, d, w, a, y;
-    float g;
-    float out;
+    // Keeps the change of the last value instead of the one before it. Low frequencies change very
+    // little between samples, so this is more exact with floats
+    const float pull = p->b * p->last;
+    const float change = in + p->a * p->change - pull;
+    const float y = p->a * change + pull - p->change;
 
-    c = p->c;
-    d = p->d;
-    a = (1.0 - c) / (1.0 + c);
-    g = p->gain;
+    p->last += change;
+    p->change = change;
 
-    w = in + d * (1.0 + a) * z1 - a * z2;
-    y = w * a - d * (1.0 + a) * z1 + z2;
-    z2 = z1;
-    z1 = w;
-    out = (0.5 * (y + in + g * (in - y)));
-
-    p->z1 = z1;
-    p->z2 = z2;
-
-    return out;
+    return 0.5f * (y + in + p->gain * (in - y));
 }
 
 int32_t mtEffectEQ::processBlock()
@@ -122,20 +116,21 @@ int32_t mtEffectEQ::processBlock()
         {
             float out = (float)*channelParams[channel].srcAddr / INT16_MAX;
 
-            if (levelLow != 1)
+            // 0 dB does not change anything
+            if (levelLow != 0.0f)
             {
                 out = computeSample(&channelParams[channel].ctxLow, out);
             }
-            if (levelMid != 1)
+            if (levelMid != 0.0f)
             {
                 out = computeSample(&channelParams[channel].ctxMid, out);
             }
-            if (levelHigh != 1)
+            if (levelHigh != 0.0f)
             {
                 out = computeSample(&channelParams[channel].ctxHigh, out);
             }
 
-            out = out > 1.0 ? 1.0 : (out < -1.0 ? -1.0 : out);
+            out = clamp(out, -1.0f, 1.0f);
 
             *channelParams[channel].dstAddr = (int16_t)(out * INT16_MAX);
             channelParams[channel].dstAddr++;

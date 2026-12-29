@@ -15,7 +15,7 @@ class mtEffectFlanger : public mtEffect
     virtual uint32_t getExpectedProcessLength() override;
 
   private:
-    void calculate(int16_t* src, int16_t* dst, int channel); // process 128 samples
+    void calculate(int16_t* src, int16_t* dst, int samples, int channel);
 
     uint32_t length;
 

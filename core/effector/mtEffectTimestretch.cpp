@@ -72,7 +72,7 @@ void mtEffectTimestretchBeat::setParameter(float& value, int idx)
     {
         case TEMPO:
             value = value == 0.0f ? mtProject.values.globalTempo : value;
-            tempo = (uint16_t)value;
+            tempo = value;
             break;
         case STEPS: steps = (int)value; break;
         case METHOD:
@@ -173,7 +173,6 @@ bool mtEffectTimestretch::startProcess()
         channelParams[channel].dstAddr = processed[channel].selection.addr;
     }
 
-    processedSamples = 0;
     finished = false;
     measuredStart = getMillis();
     measuredMemory = 0;
@@ -392,8 +391,9 @@ void mtEffectTimestretch::finish()
     for (int channel = 0; channel < kChannels; channel++)
     {
         processed[channel].selection.length = targetSamples;
-        processed[channel].area.length = targetSamples;
-        processed[channel].selection.addr = processed[channel].area.addr;
+        processed[channel].area.length =
+          confirmed[channel].area.length +
+          (processed[channel].selection.length - confirmed[channel].selection.length);
     }
     finished = true;
     showMeasuredTime();

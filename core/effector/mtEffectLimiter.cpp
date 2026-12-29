@@ -37,7 +37,9 @@ bool mtEffectLimiter::startProcess()
     {
         channelParams[channel].srcAddr = confirmed[channel].selection.addr;
         channelParams[channel].dstAddr = processed[channel].selection.addr;
-        channelParams[channel].a = 0;
+        channelParams[channel].a = 0.0f;
+        channelParams[channel].xpeak = 0.0f;
+        channelParams[channel].g = 1.0f;
     }
 
     processedSamples = 0;
@@ -76,7 +78,7 @@ int32_t mtEffectLimiter::processBlock()
               (1 - channelParams[channel].coeff) * channelParams[channel].xpeak +
               channelParams[channel].coeff * channelParams[channel].a;
 
-            channelParams[channel].f = threshold / (float)channelParams[channel].xpeak;
+            channelParams[channel].f = threshold / channelParams[channel].xpeak;
             channelParams[channel].f =
               (channelParams[channel].f < 1.0f) ? channelParams[channel].f : 1.0f;
 

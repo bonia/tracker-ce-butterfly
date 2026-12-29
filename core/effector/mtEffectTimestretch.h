@@ -101,13 +101,7 @@ class mtEffectTimestretch : public mtEffect
 
     uint32_t length;
 
-    uint32_t processedSamples = 0;
     bool finished = false;
-
-    int seekBestOverlap(const int16_t* input_prev, const int16_t* input_new);
-    void processOverlap(int16_t* output, const int16_t* input_prev, const int16_t* input_new);
-    void initSOLA(int16_t* output, const int16_t* input, uint32_t inSamples, uint32_t outSamples);
-    void processSOLA();
 };
 
 class mtEffectTimestretchBeat : public mtEffectTimestretch
@@ -127,7 +121,7 @@ class mtEffectTimestretchBeat : public mtEffectTimestretch
     virtual uint32_t getExpectedProcessLength() override;
 
   private:
-    uint16_t tempo;
+    float tempo;
     uint16_t steps;
     float granuleDiv;
 };

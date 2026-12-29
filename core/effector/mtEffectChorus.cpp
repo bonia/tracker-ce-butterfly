@@ -45,21 +45,19 @@ int32_t mtEffectChorus::processBlock()
 
     uint32_t dif = length - processedSamples;
     uint32_t processedBlockLength = dif > 8192 ? 8192 : dif;
-    uint32_t processingNumber = processedBlockLength / 128;
 
     for (int channel = 0; channel < kChannels; channel++)
     {
-        for (int i = 0; i < (int)processingNumber; i++)
-        {
-            calculate(channelParams[channel].srcAddr, channelParams[channel].dstAddr, channel);
-            channelParams[channel].srcAddr += 128;
-            channelParams[channel].dstAddr += 128;
-        }
+        calculate(channelParams[channel].srcAddr,
+                  channelParams[channel].dstAddr,
+                  processedBlockLength,
+                  channel);
+        channelParams[channel].srcAddr += processedBlockLength;
+        channelParams[channel].dstAddr += processedBlockLength;
     }
 
     if (processedBlockLength < 8192)
     {
-        processedBlockLength = processingNumber * 128;
         state = 0;
     }
 
@@ -84,12 +82,11 @@ bool mtEffectChorus::getProcessState()
 }
 uint32_t mtEffectChorus::getExpectedProcessLength()
 {
-    return confirmed[0].selection.length - confirmed[0].selection.length % 128;
+    return confirmed[0].selection.length;
 }
 
-void mtEffectChorus::calculate(int16_t* src, int16_t* dst, int channel) // process 128 samples
+void mtEffectChorus::calculate(int16_t* src, int16_t* dst, int samples, int channel)
 {
-    constexpr uint16_t PROCESSED_BLOCK_LENGTH = 128;
     int sum;
     int c_idx;
 
@@ -99,7 +96,7 @@ void mtEffectChorus::calculate(int16_t* src, int16_t* dst, int channel) // proce
     if (num_chorus <= 1)
     {
 
-        for (int i = 0; i < PROCESSED_BLOCK_LENGTH; i++)
+        for (int i = 0; i < samples; i++)
         {
             channelParams[channel].l_circ_idx++;
             if (channelParams[channel].l_circ_idx >= delay_length)
@@ -109,9 +106,9 @@ void mtEffectChorus::calculate(int16_t* src, int16_t* dst, int channel) // proce
             channelParams[channel].l_delayline[channelParams[channel].l_circ_idx] = *src++;
         }
 
-        src -= PROCESSED_BLOCK_LENGTH;
+        src -= samples;
 
-        for (int i = 0; i < PROCESSED_BLOCK_LENGTH; i++)
+        for (int i = 0; i < samples; i++)
         {
             *dst++ = *src++;
         }
@@ -121,7 +118,7 @@ void mtEffectChorus::calculate(int16_t* src, int16_t* dst, int channel) // proce
 
     uint32_t tmp = delay_length / (num_chorus - 1) - 1;
 
-    for (int i = 0; i < PROCESSED_BLOCK_LENGTH; i++)
+    for (int i = 0; i < samples; i++)
     {
         channelParams[channel].l_circ_idx++;
 

@@ -32,6 +32,8 @@ int32_t mtEffectFadeIn::processBlock()
     uint32_t processedBlockLength = dif > 8192 ? 8192 : dif;
     for (int channel = 0; channel < kChannels; channel++)
     {
+        // exact value at the start of every block, so the rounding errors do not add up
+        channelParams[channel].volumeMultiplier = (float)processedSamples / length;
         for (uint16_t i = 0; i < processedBlockLength; i++)
         {
             *channelParams[channel].dstAddr =

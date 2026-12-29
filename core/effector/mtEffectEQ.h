@@ -38,8 +38,8 @@ class mtEffectEQ : public mtEffect
     struct EqContext
     {
         float gain;
-        float z1, z2, sr;
-        float c, d;
+        float last, change;
+        float a, b; // the same for all samples
     };
 
     float levelLow;

@@ -1,4 +1,5 @@
 #include "mtEffectWavetableSmoother.h"
+#include <algorithm>
 
 mtEffectWavetableSmoother sampleEditorWavetableSmoother;
 
@@ -19,33 +20,24 @@ bool mtEffectWavetableSmoother::startProcess()
     {
         return false;
     }
+    const uint32_t windowsNumber = effectWavetableSmootherParams.windowsNumber;
+
     for (int channel = 0; channel < kChannels; channel++)
     {
+        const uint32_t sourceWindows =
+          confirmed[channel].selection.length / effectWavetableSmootherParams.windowSize;
+
         channelParams[channel].sourceWindowMax =
-          (confirmed[channel].selection.length / effectWavetableSmootherParams.windowSize) - 1;
-        if (channelParams[channel].sourceWindowMax >
-            ((uint32_t)effectWavetableSmootherParams.windowsNumber - 1))
-        {
-            channelParams[channel].sourceWindowMax =
-              effectWavetableSmootherParams.windowsNumber - 1;
-        }
+          (sourceWindows > 0) ? std::min(sourceWindows, windowsNumber) - 1 : 0;
 
-        // smoothWindowStep nie moze byc rowne 0 bo zawiesza processing -kz
-        if (channelParams[channel].sourceWindowMax <= 0)
-            channelParams[channel].sourceWindowMax = 1;
-
+        // the first and the last window of the result are the first and the last source window
         channelParams[channel].smoothWindowStep =
-          channelParams[channel].sourceWindowMax /
-          (float)effectWavetableSmootherParams.windowsNumber;
-        channelParams[channel].currentWindowNumber = 0;
-        channelParams[channel].iCurrentWindowNumber = 0;
-        channelParams[channel].iLastWindowNumber = 0;
+          (windowsNumber > 1)
+            ? channelParams[channel].sourceWindowMax / (float)(windowsNumber - 1)
+            : 0.0f;
 
         channelParams[channel].dstAddr = processed[channel].selection.addr;
         channelParams[channel].srcAddr = confirmed[channel].selection.addr;
-
-        channelParams[channel].currentCrossfadeCoef = 1.0f;
-        channelParams[channel].crossfadeStep = 1.0f / getSmoothStepNumber(channel);
         channelParams[channel].processedSamples = 0;
     }
 
@@ -64,55 +56,33 @@ int32_t mtEffectWavetableSmoother::processBlock()
 
     for (int channel = 0; channel < kChannels; channel++)
     {
+        ChannelParams& params = channelParams[channel];
+        const uint32_t windowSize = effectWavetableSmootherParams.windowSize;
+        const uint32_t sourceLength = confirmed[channel].selection.length;
 
-        if (channelParams[channel].sourceWindowMax ==
-            (uint32_t)effectWavetableSmootherParams.windowsNumber)
+        for (uint32_t i = 0; i < processedBlockLength; i++)
         {
-            for (uint32_t i = 0; i < processedBlockLength; i++)
+            const uint32_t sampleInWindow = params.processedSamples % windowSize;
+
+            if (sampleInWindow == 0 || i == 0)
             {
-                channelParams[channel].dstAddr[channelParams[channel].processedSamples] =
-                  channelParams[channel].srcAddr[channelParams[channel].processedSamples];
-                channelParams[channel].processedSamples++;
+                const float position =
+                  (params.processedSamples / windowSize) * params.smoothWindowStep;
+                params.sourceWindow = std::min((uint32_t)position, params.sourceWindowMax);
+                params.nextWindowGain = position - params.sourceWindow;
             }
-        }
-        else
-        {
-            for (uint32_t i = 0; i < processedBlockLength; i++)
+
+            const uint32_t sourceIdx = params.sourceWindow * windowSize + sampleInWindow;
+            // the selection can be shorter than one window
+            float value = (sourceIdx < sourceLength) ? params.srcAddr[sourceIdx] : 0.0f;
+
+            if (params.sourceWindow < params.sourceWindowMax)
             {
-                uint32_t currentSampleInWindow = channelParams[channel].processedSamples %
-                                                 effectWavetableSmootherParams.windowSize;
-
-                channelParams[channel].dstAddr[channelParams[channel].processedSamples] =
-                  (channelParams[channel].currentCrossfadeCoef *
-                   channelParams[channel]
-                     .srcAddr[(int)(((int)channelParams[channel].currentWindowNumber *
-                                     (effectWavetableSmootherParams.windowSize - 1)) +
-                                    currentSampleInWindow)]) +
-                  (((uint32_t)channelParams[channel].currentWindowNumber ==
-                    channelParams[channel].sourceWindowMax)
-                     ? 0
-                     : (1.0f - channelParams[channel].currentCrossfadeCoef) *
-                         channelParams[channel]
-                           .srcAddr[(int)((((int)channelParams[channel].currentWindowNumber + 1) *
-                                           (effectWavetableSmootherParams.windowSize - 1)) +
-                                          currentSampleInWindow)]);
-
-                if (!(channelParams[channel].processedSamples %
-                      (effectWavetableSmootherParams.windowSize - 1)))
-                {
-
-                    channelParams[channel].currentWindowNumber +=
-                      channelParams[channel].smoothWindowStep;
-                    channelParams[channel].currentCrossfadeCoef -=
-                      channelParams[channel].crossfadeStep;
-                    if (detectChangeSourceWindow(channel))
-                    {
-                        channelParams[channel].currentCrossfadeCoef = 1.0f;
-                        channelParams[channel].crossfadeStep = 1.0f / getSmoothStepNumber(channel);
-                    }
-                }
-                channelParams[channel].processedSamples++;
+                value += params.nextWindowGain * (params.srcAddr[sourceIdx + windowSize] - value);
             }
+
+            params.dstAddr[params.processedSamples] = (int16_t)value;
+            params.processedSamples++;
         }
     }
 
@@ -138,45 +108,4 @@ bool mtEffectWavetableSmoother::getProcessState()
 uint32_t mtEffectWavetableSmoother::getExpectedProcessLength()
 {
     return effectWavetableSmootherParams.windowsNumber * effectWavetableSmootherParams.windowSize;
-}
-
-bool mtEffectWavetableSmoother::detectChangeSourceWindow(int channel)
-{
-    bool result = false;
-
-    channelParams[channel].iCurrentWindowNumber = (int)channelParams[channel].currentWindowNumber;
-
-    if (channelParams[channel].iCurrentWindowNumber != channelParams[channel].iLastWindowNumber)
-    {
-        result = true;
-    }
-
-    channelParams[channel].iLastWindowNumber = channelParams[channel].iCurrentWindowNumber;
-
-    return result;
-}
-
-uint32_t mtEffectWavetableSmoother::getSmoothStepNumber(int channel)
-{
-    float localCurrentWindow = channelParams[channel].currentWindowNumber;
-
-    int iLocalCurrentWindow = (int)localCurrentWindow;
-    int iLocalLastWindow = iLocalCurrentWindow;
-
-    uint32_t result = 0;
-
-    while (1)
-    {
-        result++;
-        localCurrentWindow += channelParams[channel].smoothWindowStep;
-
-        iLocalCurrentWindow = (int)localCurrentWindow;
-
-        if (iLocalCurrentWindow != iLocalLastWindow)
-        {
-            return result;
-        }
-
-        iLocalLastWindow = iLocalCurrentWindow;
-    }
 }

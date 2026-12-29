@@ -15,7 +15,7 @@ bool mtEffectReverse::startProcess()
     {
         channelParams[channel].srcAddr = confirmed[channel].selection.addr;
         channelParams[channel].dstAddr =
-          processed[channel].selection.addr + confirmed[channel].selection.length;
+          processed[channel].selection.addr + confirmed[channel].selection.length - 1;
     }
 
     processedSamples = 0;

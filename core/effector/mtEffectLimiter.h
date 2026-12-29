@@ -21,8 +21,8 @@ class mtEffectLimiter : public mtEffect
     struct ChannelParams
     {
         float g = 1.0;
-        uint16_t xpeak;
-        uint16_t a;
+        float xpeak = 0.0f;
+        float a = 0.0f;
         float coeff;
         float f;
         int16_t* srcAddr;

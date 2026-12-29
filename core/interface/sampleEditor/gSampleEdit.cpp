@@ -426,14 +426,7 @@ void cSampleEditor::showEffectParamsScreen()
                   label[i], getCurrentEffectDisplayParams().labelsText[paramIdx]);
                 display.setControlText2(label[i], parameterValueLabelPtr[paramIdx]);
 
-                if (parameterValueLabelPtr[paramIdx][0] > 0)
-                {
-                    display.setControlValue(label[i], 1);
-                }
-                else
-                {
-                    display.setControlValue(label[i], 1);
-                }
+                display.setControlValue(label[i], 1);
             }
             else
             {

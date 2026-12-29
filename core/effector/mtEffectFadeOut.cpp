@@ -33,6 +33,8 @@ int32_t mtEffectFadeOut::processBlock()
 
     for (int channel = 0; channel < kChannels; channel++)
     {
+        // exact value at the start of every block, so the rounding errors do not add up
+        channelParams[channel].volumeMultiplier = 1.0f - (float)processedSamples / length;
         for (uint16_t i = 0; i < processedBlockLength; i++)
         {
             *channelParams[channel].dstAddr =
