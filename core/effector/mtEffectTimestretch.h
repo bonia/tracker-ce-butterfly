@@ -19,7 +19,6 @@ class SOLA
     uint32_t overlapSize;
     uint32_t seekWindow;
 
-    int seekBestOverlap(const int16_t* inputPrev, const int16_t* inputNew);
     void processOverlap(int16_t* output,
                         const int16_t* inputPrev,
                         const int16_t* inputNew,

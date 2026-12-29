@@ -4,7 +4,6 @@
 #include "mtStructs.h"
 
 #include <cmath>
-#include <float.h>
 #include <stdint.h>
 
 #define MIN_GRANULES 4
@@ -137,31 +136,6 @@ bool mtEffectTimestretch::getProcessState()
     return !finished;
 }
 
-int SOLA::seekBestOverlap(const int16_t* inputPrev, const int16_t* inputNew)
-{
-    int bestOffset = 0;
-    float bestCorr = -FLT_MAX;
-
-    // Find best overlapSize offset within [0..SEEK_WINDOW]
-    for (uint32_t i = 0; i < seekWindow; i++)
-    {
-        float crossCorr = 0;
-
-        for (uint32_t j = 0; j < overlapSize; j++)
-        {
-            crossCorr += (float)inputNew[i + j] *
-                         ((float)(inputPrev[j] * (int32_t)j * ((int32_t)overlapSize - (int32_t)j)));
-        }
-        if (crossCorr > bestCorr)
-        {
-            // found new best offset candidate
-            bestCorr = crossCorr;
-            bestOffset = i;
-        }
-    }
-    return bestOffset;
-}
-
 // Overlap 'inputPrev' with 'inputNew' by sliding the amplitudes during
 // overlapSize samples.
 void SOLA::processOverlap(int16_t* output,
@@ -206,11 +180,7 @@ uint32_t SOLA::processSequence()
       inSamples - (((int)(seqOffset - input) + flatSize)) > (sequenceSkip + seekWindow);
     bool doesInputFitMemory = inSamples > (sequenceSkip + seekWindow);
 
-    int bestOverlap =
-      seekBestOverlap(seqOffset + flatSize, input) > (int)(sequenceSkip + seekWindow);
-    bool doesPrevSeqOffsetFitMemory = inSamples - bestOverlap;
-
-    if (doesSeqOffsetFitMemory && doesInputFitMemory && doesPrevSeqOffsetFitMemory)
+    if (doesSeqOffsetFitMemory && doesInputFitMemory)
     {
         const int16_t* prevOffset;
         const uint32_t flatSizeCapped = std::min(flatSize, outSamples);
@@ -221,8 +191,9 @@ uint32_t SOLA::processSequence()
 
         // update input pointer to theoretical next processing sequenceSize begin
         input += sequenceSkip - overlapSize;
-        // seek actual best matching offset using cross-correlation
-        seqOffset = input + bestOverlap;
+        // granules are joined at the theoretical position. The original code ran a costly
+        // cross-correlation search here, but its result was always reduced to offset 0.
+        seqOffset = input;
 
         // do overlapping between previous & new sequenceSize, copy result to output
         processOverlap(output + flatSizeCapped,
