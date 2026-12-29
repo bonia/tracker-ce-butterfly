@@ -13,6 +13,9 @@
 
 #include <algorithm>
 #include <cstring>
+#include <strings.h>
+
+extern uint8_t externalRamFileManagerSrcBuff[READ_WRITE_BUFOR_SIZE];
 
 void ProjectSave::update()
 {
@@ -132,6 +135,11 @@ void ProjectSave::saveProjectInit()
     {
         fileSystem->mkdir(0, projectSavePath);
     }
+    else if (!isIncrementalSave)
+    {
+        // Patterns of an overwritten project must not show up in the new one.
+        fileSystem->removeOnlyDirFiles(projectSavePath);
+    }
 
     snprintf(projectSavePath,
              pathSize,
@@ -226,10 +234,132 @@ bool ProjectSave::copyPaterns(int& idx)
     }
     else if (loadStatus >= fileTransferError)
     {
-        return true;
+        operationError();
     }
 
     return false;
+}
+
+// The stream source may be the project file that is about to be replaced. It is moved aside, so
+// that the sample can still be copied from it.
+bool ProjectSave::keepStreamSource(int idx, const char* pathToReplace)
+{
+    char* streamPath = voiceStreamManager.getInstrumentStreamPath(idx);
+    if (!mtProject.sampleMemory[idx].isStreamed || streamPath == nullptr ||
+        strcasecmp(streamPath, pathToReplace) != 0 || !fileSystem->exists(pathToReplace))
+    {
+        return true;
+    }
+
+    char keptPath[PATCH_SIZE];
+    volatile int pathSize = sizeof(keptPath);
+    snprintf(keptPath,
+             pathSize,
+             cProjectsStreamSourceFileFormat,
+             newFileManager.getCurrentProjectPath(),
+             newFileManager.getCurrentProjectName());
+
+    if (fileSystem->exists(keptPath))
+    {
+        fileSystem->remove(keptPath);
+    }
+    if (!fileSystem->rename(pathToReplace, keptPath))
+    {
+        return false;
+    }
+
+    strncpy(streamSourceOriginalPath, pathToReplace, PATCH_SIZE - 1);
+    streamSourceOriginalPath[PATCH_SIZE - 1] = 0;
+    strncpy(streamPath, keptPath, PATCH_SIZE - 1);
+    streamPath[PATCH_SIZE - 1] = 0;
+    return true;
+}
+
+// Puts the file moved by keepStreamSource back after a failed copy.
+void ProjectSave::restoreStreamSource(int idx, const char* failedDestPath)
+{
+    if (streamSourceOriginalPath[0] == 0)
+    {
+        return;
+    }
+
+    if (fileSystem->exists(failedDestPath))
+    {
+        fileSystem->remove(failedDestPath);
+    }
+
+    char* streamPath = voiceStreamManager.getInstrumentStreamPath(idx);
+    if (fileSystem->rename(streamPath, streamSourceOriginalPath))
+    {
+        strncpy(streamPath, streamSourceOriginalPath, PATCH_SIZE - 1);
+        streamPath[PATCH_SIZE - 1] = 0;
+    }
+    streamSourceOriginalPath[0] = 0;
+}
+
+bool ProjectSave::copyStreamedSample(int idx, const char* destPath, uint32_t dataSizeBytes)
+{
+    char sourcePath[PATCH_SIZE];
+    strncpy(sourcePath, voiceStreamManager.getInstrumentStreamPath(idx), PATCH_SIZE - 1);
+    sourcePath[PATCH_SIZE - 1] = 0;
+
+    if (sourcePath[0] == 0 || !fileSystem->exists(sourcePath))
+    {
+        // Nothing left to copy, the rest of the project can still be saved.
+        return true;
+    }
+
+    bool copied = false;
+
+    auto [srcOpen, srcHandle] =
+      fileSystem->openFile(sourcePath, FileSystem::FileOpenMode::kRead);
+    if (srcOpen)
+    {
+        auto [dstOpen, dstHandle] =
+          fileSystem->openFile(destPath, FileSystem::FileOpenMode::kWriteOpen);
+        if (dstOpen)
+        {
+            copied = fileSystem->seekFile(mtProject.sampleMemory[idx].fileDataOffset, srcHandle) &&
+                     fileSystem->seekFile(sizeof(strInstrumentFile), dstHandle);
+
+            uint32_t remaining = dataSizeBytes;
+            while (copied && remaining > 0)
+            {
+                uint32_t toRead = std::min<uint32_t>(remaining, READ_WRITE_BUFOR_SIZE);
+                int32_t bytesRead =
+                  fileSystem->readFile(externalRamFileManagerSrcBuff, toRead, srcHandle);
+                if (bytesRead == 0)
+                {
+                    break; // the source is shorter than expected, all of it is copied
+                }
+                copied = bytesRead > 0 &&
+                         fileSystem->writeFile(
+                           externalRamFileManagerSrcBuff, bytesRead, dstHandle) == bytesRead;
+                remaining -= copied ? (uint32_t)bytesRead : 0;
+            }
+            fileSystem->closeFile(dstHandle);
+        }
+        fileSystem->closeFile(srcHandle);
+    }
+
+    if (!copied)
+    {
+        restoreStreamSource(idx, destPath);
+        return false;
+    }
+
+    voiceStreamManager.setupInstrumentStream(idx,
+                                             destPath,
+                                             sizeof(strInstrumentFile),
+                                             mtProject.instrument[idx].sample.length,
+                                             newFileManager.isInstrumentStereo(idx));
+
+    if (streamSourceOriginalPath[0] != 0)
+    {
+        fileSystem->remove(sourcePath);
+        streamSourceOriginalPath[0] = 0;
+    }
+    return true;
 }
 
 bool ProjectSave::copyInstruments(int idx, uint8_t& copyState)
@@ -339,11 +469,26 @@ bool ProjectSave::copyInstruments(int idx, uint8_t& copyState)
             {
                 if (strcmp(existingInstrFilePath, destInstrFilePath) != 0)
                 {
-                    if (fileSystem->exists(destInstrFilePath))
+                    // The card ignores letter case: when only that differs, both names are the
+                    // same file and it must not be removed.
+                    if (strcasecmp(existingInstrFilePath, destInstrFilePath) != 0 &&
+                        fileSystem->exists(destInstrFilePath))
                     {
                         fileSystem->remove(destInstrFilePath);
                     }
-                    fileSystem->rename(existingInstrFilePath, destInstrFilePath);
+                    if (!fileSystem->rename(existingInstrFilePath, destInstrFilePath))
+                    {
+                        operationError();
+                        return false;
+                    }
+
+                    char* streamPath = voiceStreamManager.getInstrumentStreamPath(idx);
+                    if (mtProject.sampleMemory[idx].isStreamed && streamPath != nullptr &&
+                        strcasecmp(streamPath, existingInstrFilePath) == 0)
+                    {
+                        strncpy(streamPath, destInstrFilePath, PATCH_SIZE - 1);
+                        streamPath[PATCH_SIZE - 1] = 0;
+                    }
                 }
 
                 strInstrumentFile newHeader;
@@ -385,6 +530,14 @@ bool ProjectSave::copyInstruments(int idx, uint8_t& copyState)
             }
             else
             {
+                streamSourceOriginalPath[0] = 0;
+                if (!keepStreamSource(idx, existingInstrFilePath) ||
+                    !keepStreamSource(idx, destInstrFilePath))
+                {
+                    operationError();
+                    return false;
+                }
+
                 if (existingInstrFilePath[0] != 0 && fileSystem->exists(existingInstrFilePath))
                 {
                     fileSystem->remove(existingInstrFilePath);
@@ -402,6 +555,7 @@ bool ProjectSave::copyInstruments(int idx, uint8_t& copyState)
                   (uint8_t*)&newHeader, sizeof(strInstrumentFile), destInstrFilePath, &outFileSize);
                 if (saveStatus != fileTransferEnd)
                 {
+                    restoreStreamSource(idx, destInstrFilePath);
                     operationError();
                     return false;
                 }
@@ -447,50 +601,10 @@ bool ProjectSave::copyInstruments(int idx, uint8_t& copyState)
 
         if (mtProject.sampleMemory[idx].isStreamed)
         {
-            const char* streamSrcPath = voiceStreamManager.getInstrumentStreamPath(idx);
-            if (streamSrcPath && streamSrcPath[0] != 0 &&
-                strcmp(streamSrcPath, destInstrFilePath) != 0 &&
-                fileSystem->exists(streamSrcPath))
+            if (!copyStreamedSample(idx, destInstrFilePath, dataSizeBytes))
             {
-                auto [srcOpen, srcHandle] =
-                  fileSystem->openFile(streamSrcPath, FileSystem::FileOpenMode::kRead);
-                if (srcOpen)
-                {
-                    auto [dstOpen, dstHandle] =
-                      fileSystem->openFile(destInstrFilePath, FileSystem::FileOpenMode::kWriteOpen);
-                    if (dstOpen)
-                    {
-                        fileSystem->seekFile(mtProject.sampleMemory[idx].fileDataOffset, srcHandle);
-                        fileSystem->seekFile(sizeof(strInstrumentFile), dstHandle);
-
-                        uint8_t copyBuf[4096];
-                        uint32_t remaining = dataSizeBytes;
-                        while (remaining > 0)
-                        {
-                            uint32_t toRead = std::min<uint32_t>(remaining, sizeof(copyBuf));
-                            int32_t bytesRead = fileSystem->readFile(copyBuf, toRead, srcHandle);
-                            if (bytesRead <= 0)
-                            {
-                                break;
-                            }
-                            int32_t bytesWritten =
-                              fileSystem->writeFile(copyBuf, bytesRead, dstHandle);
-                            if (bytesWritten != bytesRead)
-                            {
-                                break;
-                            }
-                            remaining -= static_cast<uint32_t>(bytesRead);
-                        }
-                        fileSystem->closeFile(dstHandle);
-                    }
-                    fileSystem->closeFile(srcHandle);
-
-                    voiceStreamManager.setupInstrumentStream(idx,
-                                                             destInstrFilePath,
-                                                             sizeof(strInstrumentFile),
-                                                             mtProject.instrument[idx].sample.length,
-                                                             newFileManager.isInstrumentStereo(idx));
-                }
+                operationError();
+                return false;
             }
             instrumentsSizeCopied += dataSizeBytes;
             return true;

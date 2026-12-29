@@ -3,6 +3,8 @@
 
 #include "FileManagerOperation.h"
 
+#include "fileManagerDefs.h"
+
 #include <stdint.h>
 
 class ProjectSave : public FileManagerOperation
@@ -35,11 +37,15 @@ class ProjectSave : public FileManagerOperation
     bool isIncrementalSave = false;
     char** existingInstrumentsList = nullptr;
     uint32_t existingInstrumentsSizeOut = 0;
+    char streamSourceOriginalPath[PATCH_SIZE] = { 0 };
 
     void saveProjectInit();
     void copyProject();
     bool copyPaterns(int& idx);
     bool copyInstruments(int idx, uint8_t& copyState);
+    bool keepStreamSource(int idx, const char* pathToReplace);
+    void restoreStreamSource(int idx, const char* failedDestPath);
+    bool copyStreamedSample(int idx, const char* destPath, uint32_t dataSizeBytes);
     void saveProjectFinish();
 
     void listProjectExistingInstruments();

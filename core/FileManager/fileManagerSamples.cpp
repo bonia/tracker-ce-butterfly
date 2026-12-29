@@ -16,10 +16,7 @@
 #include <algorithm>
 #include <string.h>
 
-/*
-#define READ_WRITE_BUFOR_SIZE 32640
 extern uint8_t externalRamFileManagerSrcBuff[READ_WRITE_BUFOR_SIZE];
-*/
 
 //-------------------------------------------------------------------------------------------------
 //-----------------------------------------   SAVE  -----------------------------------------------
@@ -72,34 +69,44 @@ bool cFileManager::saveSampleDataToWorkspace(int idx)
                   fileSystem->openFile(srcPath, FileSystem::FileOpenMode::kRead);
                 if (srcOpen)
                 {
+                    bool copied = false;
                     auto [dstOpen, dstHandle] =
                       fileSystem->openFile(currentCopyDestPath, FileSystem::FileOpenMode::kWriteOpen);
                     if (dstOpen)
                     {
-                        fileSystem->seekFile(mtProject.sampleMemory[idx].fileDataOffset, srcHandle);
-                        fileSystem->seekFile(sizeof(strInstrumentFile), dstHandle);
+                        copied = fileSystem->seekFile(mtProject.sampleMemory[idx].fileDataOffset,
+                                                      srcHandle) &&
+                                 fileSystem->seekFile(sizeof(strInstrumentFile), dstHandle);
 
-                        uint8_t copyBuf[4096];
                         uint32_t remaining = dataSizeBytes;
-                        while (remaining > 0)
+                        while (copied && remaining > 0)
                         {
-                            uint32_t toRead = std::min<uint32_t>(remaining, sizeof(copyBuf));
-                            int32_t bytesRead = fileSystem->readFile(copyBuf, toRead, srcHandle);
-                            if (bytesRead <= 0)
+                            uint32_t toRead = std::min<uint32_t>(remaining, READ_WRITE_BUFOR_SIZE);
+                            int32_t bytesRead =
+                              fileSystem->readFile(externalRamFileManagerSrcBuff, toRead, srcHandle);
+                            if (bytesRead == 0)
                             {
-                                break;
+                                break; // the source is shorter than expected, all of it is copied
                             }
-                            int32_t bytesWritten =
-                              fileSystem->writeFile(copyBuf, bytesRead, dstHandle);
-                            if (bytesWritten != bytesRead)
-                            {
-                                break;
-                            }
-                            remaining -= static_cast<uint32_t>(bytesRead);
+                            copied =
+                              bytesRead > 0 &&
+                              fileSystem->writeFile(
+                                externalRamFileManagerSrcBuff, bytesRead, dstHandle) == bytesRead;
+                            remaining -= copied ? (uint32_t)bytesRead : 0;
                         }
                         fileSystem->closeFile(dstHandle);
                     }
                     fileSystem->closeFile(srcHandle);
+
+                    if (!copied)
+                    {
+                        // Keep streaming from the source. A cut file would pass for a complete one,
+                        // so only the header is written again.
+                        fileSystem->remove(currentCopyDestPath);
+                        changesFlags.instrument[idx] = 1;
+                        stopOperationWithError(fmSaveError);
+                        return false;
+                    }
 
                     if (mtProject.sampleMemory[idx].hasWaveformPeaks &&
                         mtProject.sampleMemory[idx].preCacheFrames > 0)

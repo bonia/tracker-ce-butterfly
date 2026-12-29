@@ -74,6 +74,7 @@ const char cProjectsInstrumentsPathFormat[] = "%s/%s/instruments";
 const char cProjectsInstrumentFileFormatOld[] = "%s/%s/instruments/instrument_%02d.mti";
 const char cProjectsInstrumentFileFormatNew[] = "%s/%s/instruments/%d %s.pti";
 const char cProjectsInstrumentFileFormatNewAlt[] = "%s/%s/instruments/%02d %s.pti";
+const char cProjectsStreamSourceFileFormat[] = "%s/%s/stream_source.tmp";
 const char cProjectsSamplesFilesFormat[] = "%s/%s/samples/instr%02d.wav";
 const char cProjectsSamplesPathFormat[] = "%s/%s/samples";
 
