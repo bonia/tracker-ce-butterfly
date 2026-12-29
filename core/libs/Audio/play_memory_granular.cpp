@@ -698,7 +698,7 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardNorma
                     iPitchCounter = constrainsInSamples.loopPoint2 - 1 - exceedConstrainValue;
                     iPitchCounter = keepInLoop(iPitchCounter, loopStartPoint, loopEndPoint);
                     loopBackwardFlag = 1;
-                    in_interpolation = in + 1;
+                    in_interpolation = in - 1;
                     currentFractionPitchCounter = -currentFractionPitchCounter;
                 }
             }
@@ -846,7 +846,7 @@ AUDIO_CORE_FLASH audio_block_t* AudioPlayMemory::updateGranularLoopBackwardNorma
                     iPitchCounter = constrainsInSamples.loopPoint2 - 1 - exceedConstrainValue;
                     iPitchCounter = keepInLoop(iPitchCounter, loopStartPoint, loopEndPoint);
                     loopBackwardFlag = 1;
-                    in_interpolation = in + 1;
+                    in_interpolation = in - 1;
                     currentFractionPitchCounter = -currentFractionPitchCounter;
                 }
                 //***************************************************************************************

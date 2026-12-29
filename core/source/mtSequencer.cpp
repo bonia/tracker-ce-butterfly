@@ -659,8 +659,7 @@ AUDIO_CORE_RAM void Sequencer::play_microStep(int row)
                 {
                     // todo or last used on track?
                     int instrument = stepToSend.instrument;
-                    uint8_t ccChannel = 0;
-                    ccChannel = instrumentIdxToMidiChannel(instrument);
+                    int ccChannel = instrumentIdxToMidiChannel(instrument);
 
                     if (ccChannel == kNoChannel)
                     {

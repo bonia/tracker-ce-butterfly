@@ -158,7 +158,8 @@ class Reverb
 
             delta = (wet * 32768 - *left) * amount;
             *left += delta;
-            delta_sum += abs(delta);
+            int32_t deltaLeft = (int32_t)delta;
+            delta_sum += deltaLeft < 0 ? -deltaLeft : deltaLeft;
 
             c.Load(apout);
             // c.Interpolate(del1, 4450.0f, LFO_1, 50.0f, krt);
@@ -173,7 +174,8 @@ class Reverb
 
             delta = (wet * 32768 - *right) * amount;
             *right += delta;
-            delta_sum += abs(delta);
+            int32_t deltaRight = (int32_t)delta;
+            delta_sum += deltaRight < 0 ? -deltaRight : deltaRight;
 
             ++left;
             ++right;

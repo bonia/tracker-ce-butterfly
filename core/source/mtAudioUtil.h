@@ -16,4 +16,11 @@ static inline int16_t interpolateCubic(int16_t x0, int16_t x1, int16_t x2, int16
     return out > INT16_MAX ? INT16_MAX : (out < INT16_MIN ? INT16_MIN : out);
 }
 
+// Float files can hold values above full scale. They clip instead of wrapping around.
+static inline int16_t floatSampleToInt16(float sample)
+{
+    float scaled = sample * INT16_MAX;
+    return scaled > INT16_MAX ? INT16_MAX : (scaled < INT16_MIN ? INT16_MIN : (int16_t)scaled);
+}
+
 #endif

@@ -51,6 +51,12 @@ bool SdStream::startStream(const char* path,
 
     if (!handleFileDecapsulation(path, header, from, to, currentPosition, endPosition, fileType))
     {
+        // A file left open could not be renamed or deleted.
+        if (isFileOpened)
+        {
+            fileSystem->closeFile(wavfile, false);
+            isFileOpened = false;
+        }
         return false;
     }
 

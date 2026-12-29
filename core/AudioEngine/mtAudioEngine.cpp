@@ -286,12 +286,14 @@ AUDIO_CORE_RAM void audioEngine::update()
 
         float currentAveTempo = (lastTempo[0] + lastTempo[1] + lastTempo[2] + lastTempo[3]) / 4.0f;
 
-        if (abs(currentTempo - currentAveTempo) > 0.5f)
+        if (__builtin_fabsf(currentTempo - currentAveTempo) > 0.5f)
         {
             currentTempo = currentAveTempo;
         }
 
-        if (abs(currentTempo - lastDelayRefreshTempo) > 1.0f)
+        // The measured tempo of an external clock jitters, small changes of it are ignored.
+        const float delayRefreshThreshold = sequencer.isSetInternalClock() ? 0.05f : 2.0f;
+        if (__builtin_fabsf(currentTempo - lastDelayRefreshTempo) >= delayRefreshThreshold)
         {
             lastDelayRefreshTempo = currentTempo;
             setDelayParams(mtProject.values.delayParams);

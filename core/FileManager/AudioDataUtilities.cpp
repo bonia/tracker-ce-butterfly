@@ -2,80 +2,127 @@
 
 #include "mtAudioUtil.h"
 
-#include <cmath>
+#include <cstring>
 
-static inline int16_t getInputSample(uint8_t* inputData,
-                                     int sampleIdx,
-                                     uint16_t sourceFormat,
-                                     uint16_t sourceBitsPerSample,
-                                     uint32_t bytesPerSample)
+struct ReaderPcm8
 {
-    switch (sourceFormat)
+    static int16_t read(const uint8_t* data) { return (((int16_t)data[0]) - 128) << 8; }
+};
+
+struct ReaderPcm16
+{
+    static int16_t read(const uint8_t* data) { return *(const int16_t*)data; }
+};
+
+struct ReaderPcm24
+{
+    static int16_t read(const uint8_t* data)
     {
-        case wavFormatPCM:
-            switch (sourceBitsPerSample)
-            {
-                case 8: return (((int16_t)inputData[sampleIdx * bytesPerSample]) - 128) << 8;
-                case 16: return *(int16_t*)(&inputData[sampleIdx * bytesPerSample]);
-                case 24:
-                {
-                    // to avoid unaligned access
-                    uint8_t lowerByte = inputData[sampleIdx * bytesPerSample + 1];
-                    uint8_t upperByte = inputData[sampleIdx * bytesPerSample + 2];
-
-                    return (int16_t)((uint16_t)lowerByte | (uint16_t)upperByte << 8);
-                }
-                case 32: return *(int16_t*)(&inputData[sampleIdx * bytesPerSample] + 2);
-                default: return 0; // unsupported format
-            }
-        case wavFormatFloat:
-            return (int16_t)(*(float*)(&inputData[sampleIdx * bytesPerSample]) * INT16_MAX);
-        default: return 0; // unsupported format
+        // to avoid unaligned access
+        return (int16_t)((uint16_t)data[1] | (uint16_t)data[2] << 8);
     }
-}
+};
 
-static inline void convertChannel(uint8_t* inputData,
-                                  uint32_t inputSamples,
-                                  uint32_t bytesPerSample,
-                                  uint16_t sourceFormat,
-                                  uint16_t sourceBitsPerSample,
-                                  float sampleRateRatio,
-                                  uint32_t outputSamples,
-                                  int16_t* output)
+struct ReaderPcm32
+{
+    static int16_t read(const uint8_t* data) { return *(const int16_t*)(data + 2); }
+};
+
+struct ReaderFloat
+{
+    static int16_t read(const uint8_t* data) { return floatSampleToInt16(*(const float*)data); }
+};
+
+template<typename Reader>
+static void convertChannelFrom(const uint8_t* inputData,
+                               uint32_t inputSamples,
+                               uint32_t bytesPerSample,
+                               float sampleRateRatio,
+                               uint32_t outputSamples,
+                               int16_t* output)
 {
     if (sampleRateRatio == 1.0f)
     {
         for (uint32_t outIdx = 0; outIdx < outputSamples; outIdx++)
         {
-            output[outIdx] =
-              getInputSample(inputData, outIdx, sourceFormat, sourceBitsPerSample, bytesPerSample);
+            output[outIdx] = Reader::read(inputData);
+            inputData += bytesPerSample;
         }
         return;
     }
 
+    int16_t sample0 = 0;
+    int16_t sample1 = 0;
+    int16_t sample2 = 0;
+    int16_t sample3 = 0;
+    uint32_t loadedIdx = UINT32_MAX;
+
     for (uint32_t outIdx = 0; outIdx < outputSamples; outIdx++)
     {
         float inPos = (float)outIdx * sampleRateRatio;
-        uint32_t inIdx = floor(inPos);
-        int16_t sample1 =
-          getInputSample(inputData, inIdx, sourceFormat, sourceBitsPerSample, bytesPerSample);
-        int16_t sample0 =
-          inIdx > 0 ? getInputSample(
-                        inputData, inIdx - 1, sourceFormat, sourceBitsPerSample, bytesPerSample)
-                    : sample1;
-        int16_t sample2 =
-          inIdx + 1 < inputSamples
-            ? getInputSample(
-                inputData, inIdx + 1, sourceFormat, sourceBitsPerSample, bytesPerSample)
-            : sample1;
-        int16_t sample3 =
-          inIdx + 2 < inputSamples
-            ? getInputSample(
-                inputData, inIdx + 2, sourceFormat, sourceBitsPerSample, bytesPerSample)
-            : sample1;
+        uint32_t inIdx = (uint32_t)inPos;
+
+        if (inIdx != loadedIdx)
+        {
+            const uint8_t* in = inputData + inIdx * bytesPerSample;
+
+            if (loadedIdx != UINT32_MAX && inIdx == loadedIdx + 1 && inIdx + 2 < inputSamples)
+            {
+                // one step forward, three of the four samples are already read
+                sample0 = sample1;
+                sample1 = sample2;
+                sample2 = sample3;
+                sample3 = Reader::read(in + 2 * bytesPerSample);
+            }
+            else
+            {
+                sample1 = Reader::read(in);
+                sample0 = inIdx > 0 ? Reader::read(in - bytesPerSample) : sample1;
+                sample2 = inIdx + 1 < inputSamples ? Reader::read(in + bytesPerSample) : sample1;
+                sample3 =
+                  inIdx + 2 < inputSamples ? Reader::read(in + 2 * bytesPerSample) : sample1;
+            }
+            loadedIdx = inIdx;
+        }
 
         output[outIdx] = interpolateCubic(sample0, sample1, sample2, sample3, inPos - inIdx);
     }
+}
+
+static void convertChannel(const uint8_t* inputData,
+                           uint32_t inputSamples,
+                           uint32_t bytesPerSample,
+                           uint16_t sourceFormat,
+                           uint16_t sourceBitsPerSample,
+                           float sampleRateRatio,
+                           uint32_t outputSamples,
+                           int16_t* output)
+{
+    auto convert = [&](auto reader)
+    {
+        convertChannelFrom<decltype(reader)>(
+          inputData, inputSamples, bytesPerSample, sampleRateRatio, outputSamples, output);
+    };
+
+    if (sourceFormat == wavFormatFloat)
+    {
+        convert(ReaderFloat{});
+        return;
+    }
+
+    if (sourceFormat == wavFormatPCM)
+    {
+        switch (sourceBitsPerSample)
+        {
+            case 8: convert(ReaderPcm8{}); return;
+            case 16: convert(ReaderPcm16{}); return;
+            case 24: convert(ReaderPcm24{}); return;
+            case 32: convert(ReaderPcm32{}); return;
+            default: break;
+        }
+    }
+
+    memset(output, 0, outputSamples * sizeof(int16_t)); // unsupported format
 }
 
 // zwraca wielkosc w probkach

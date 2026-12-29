@@ -790,7 +790,7 @@ void cProjectEditor::showClockWarning()
     display.setAddControlStyle(label[7], controlStyleBackground);
 
     display.refreshControl(label[6]);
-    display.refreshControl(label[6]);
+    display.refreshControl(label[7]);
 
     sprintf(currentInfo,
             "Start rendering using internal clock source (%.0f BPM)?",
