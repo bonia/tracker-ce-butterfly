@@ -143,7 +143,7 @@ void WorkspaceProjectLoad::loadProjectFromWorkspaceInit()
     currentInstrument = 0;
     sampleLoadStep = 0;
 
-    memoryToLoadTotal = calcWorkspaceInstrumentsSize();
+    memoryToLoadTotal = 0; // counted when the project file is loaded
     memoryToLoadDone = 0;
 
     mtProject.used_memory = 0;
@@ -316,11 +316,64 @@ bool WorkspaceProjectLoad::loadInstrStruct(int idx, uint32_t& instrumentFileData
 
 //=================================================================================================
 //=================================================================================================
+void WorkspaceProjectLoad::listProjectInstruments(char** list)
+{
+    const char* projectPath = newFileManager.getCurrentProjectPath();
+    const char* projectName = newFileManager.getCurrentProjectName();
+    if (projectPath[0] == 0 || projectName[0] == 0 ||
+        (mtProject.values.projectNotSavedFlag & 2) != 0)
+    {
+        return;
+    }
+
+    char instrumentsPath[PATCH_SIZE];
+    volatile int pathSize = sizeof(instrumentsPath);
+    snprintf(instrumentsPath, pathSize, cProjectsInstrumentsPathFormat, projectPath, projectName);
+
+    if (fileSystem->exists(instrumentsPath))
+    {
+        uint32_t listedSize = 0;
+        fileSystem->createInstrumentsList(
+          instrumentsPath, list, kSampleInstrumentsCount, &listedSize);
+    }
+}
+
+uint32_t WorkspaceProjectLoad::getProjectInstrumentSize(int idx, const char* name)
+{
+    if (name == nullptr)
+    {
+        return 0;
+    }
+
+    for (const char* format :
+         { cProjectsInstrumentFileFormatNew, cProjectsInstrumentFileFormatNewAlt })
+    {
+        char path[PATCH_SIZE];
+        volatile int pathSize = sizeof(path);
+        snprintf(path,
+                 pathSize,
+                 format,
+                 newFileManager.getCurrentProjectPath(),
+                 newFileManager.getCurrentProjectName(),
+                 idx + 1,
+                 name);
+        if (fileSystem->exists(path))
+        {
+            return fileSystem->getFileSize(path);
+        }
+    }
+    return 0;
+}
+
 uint32_t WorkspaceProjectLoad::calcWorkspaceInstrumentsSize()
 {
     char currentPatch[PATCH_SIZE];
     volatile int pathSize = sizeof(currentPatch);
     uint32_t size = 0;
+
+    // The instruments of the saved project are listed once for all slots.
+    char* projectInstruments[kSampleInstrumentsCount] = { nullptr };
+    bool projectListed = false;
 
     for (uint8_t i = 0; i < kSampleInstrumentsCount; i++)
     {
@@ -328,16 +381,17 @@ uint32_t WorkspaceProjectLoad::calcWorkspaceInstrumentsSize()
         if (fileSystem->exists(currentPatch))
         {
             uint32_t fileSize = fileSystem->getFileSize(currentPatch);
-            char backingPath[PATCH_SIZE];
-            if (fileSize <= sizeof(strInstrumentFile) &&
-                newFileManager.resolveProjectInstrumentPtiPath(i, backingPath, sizeof(backingPath)))
+            uint32_t backingSize = 0;
+            if (fileSize <= sizeof(strInstrumentFile))
             {
-                size += fileSystem->getFileSize(backingPath);
+                if (!projectListed)
+                {
+                    listProjectInstruments(projectInstruments);
+                    projectListed = true;
+                }
+                backingSize = getProjectInstrumentSize(i, projectInstruments[i]);
             }
-            else
-            {
-                size += fileSize;
-            }
+            size += backingSize > 0 ? backingSize : fileSize;
         }
         else
         {
@@ -350,6 +404,11 @@ uint32_t WorkspaceProjectLoad::calcWorkspaceInstrumentsSize()
             snprintf(currentPatch, pathSize, cWorkspaceSamplesFilesFormat, i + 1);
             size += (2 * newFileManager.getWaveSizeIfValid(currentPatch)); // 2 steps = LOAD > SAVE
         }
+    }
+
+    for (char* name : projectInstruments)
+    {
+        delete[] name;
     }
     return size;
 }

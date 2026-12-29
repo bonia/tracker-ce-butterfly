@@ -22,6 +22,8 @@ uint16_t expPattern = 0;
 
 FileSystem::FileHandle exportedFile = nullptr;
 
+extern uint8_t externalRamFileManagerSrcBuff[READ_WRITE_BUFOR_SIZE];
+
 const uint8_t debugExport = 1;
 const uint8_t EXPORT_MAX_PATTERN = 199;
 /*
@@ -1211,7 +1213,7 @@ void cFileManager::exportItFile_ProcessInstruments()
         uint16_t relVal = 64;
         uint16_t sustainVal = 64;
 
-        if (instr->envelope[2].enable && !instr->envelope[0].loop)
+        if (instr->envelope[2].enable && !instr->envelope[2].loop)
         {
             attTicks = (float)instr->envelope[2].attack /
                        (float)(10000.0f / (mtProject.values.globalTempo * 4));
@@ -1261,7 +1263,7 @@ void cFileManager::exportItFile_ProcessInstruments()
             ptr = writeLE(ptr, relVal, 1);                                      // release val 0
             ptr = writeLE(ptr, attTicks + decTicks + 10 + relTicks /*rel*/, 2); // time = release
         }
-        else if (instr->envelope[2].enable && instr->envelope[0].loop)
+        else if (instr->envelope[2].enable && instr->envelope[2].loop)
         {
             ptr = buff0x52;
             buildFilterEnvelopeFromLFO(ptr, instr);
@@ -1371,17 +1373,19 @@ void cFileManager::exportItFile_ProcessWaves()
     if (waveWriteStatus == waveWrite_inProgress)
     {
         uint32_t bytesToWrite = waveBytesLeft;
-        if (bytesToWrite > 512)
-            bytesToWrite = 512;
+        if (bytesToWrite > READ_WRITE_BUFOR_SIZE)
+            bytesToWrite = READ_WRITE_BUFOR_SIZE;
 
         if (mtProject.sampleMemory[expWave].isStreamed && bytesToWrite > 0)
         {
-            int16_t tempWaveBuf[256];
             uint32_t frameOffset = (waveTotalBytes - waveBytesLeft) / 2;
             uint32_t frameCount = bytesToWrite / 2;
-            voiceStreamManager.readInstrumentFramesBlocking(
-              expWave, 0, frameOffset, frameCount, tempWaveBuf);
-            fileSystem->writeFile(tempWaveBuf, bytesToWrite, exportedFile);
+            if (!voiceStreamManager.readInstrumentFramesBlocking(
+                  expWave, 0, frameOffset, frameCount, (int16_t*)externalRamFileManagerSrcBuff))
+            {
+                memset(externalRamFileManagerSrcBuff, 0, bytesToWrite);
+            }
+            fileSystem->writeFile(externalRamFileManagerSrcBuff, bytesToWrite, exportedFile);
         }
         else
         {
@@ -1447,8 +1451,12 @@ void cFileManager::exportItFile_ProcessPatterns()
     uint16_t length = 0;
 
     const uint8_t maxTracks = getProjectMaxTracks();
+    // at most 5 bytes per track, and the end of the row
+    uint8_t rowBuffer[kAllTracks * 5 + 1];
     for (uint8_t stepIdx = 0; stepIdx <= patt->track[0].length; stepIdx++)
     {
+        uint8_t rowSize = 0;
+
         for (uint8_t tr = 0; tr < maxTracks; tr++)
         {
             Sequencer::strPattern::strTrack::strStep* step = &patt->track[tr].step[stepIdx];
@@ -1466,9 +1474,7 @@ void cFileManager::exportItFile_ProcessPatterns()
                 // ustawiamy flage ze kolejny bajt to maskvariable
                 channelvariable |= 0b10000000;
 
-                fileSystem->writeFile(&channelvariable, sizeof(channelvariable), exportedFile);
-
-                length++;
+                rowBuffer[rowSize++] = channelvariable;
 
                 /*
                  * MASKA
@@ -1527,8 +1533,7 @@ void cFileManager::exportItFile_ProcessPatterns()
                     volPanToWrite = clamp<int>(volPanToWrite, 128, 192);
                 }
 
-                fileSystem->writeFile(&maskvariable, sizeof(maskvariable), exportedFile);
-                length++;
+                rowBuffer[rowSize++] = maskvariable;
 
                 /*
                  * pozostale po masce
@@ -1546,28 +1551,21 @@ void cFileManager::exportItFile_ProcessPatterns()
                 {
                     noteToWrite = 254;
                 }
-                fileSystem->writeFile(&noteToWrite, sizeof(noteToWrite), exportedFile);
-                length++;
+                rowBuffer[rowSize++] = noteToWrite;
 
                 instrumentToWrite = step->instrument + 1;
-                fileSystem->writeFile(&instrumentToWrite, sizeof(instrumentToWrite), exportedFile);
-                length++;
+                rowBuffer[rowSize++] = instrumentToWrite;
 
                 if (maskvariable & 4)
                 {
-                    fileSystem->writeFile(&volPanToWrite, sizeof(volPanToWrite), exportedFile);
-                    length++;
+                    rowBuffer[rowSize++] = volPanToWrite;
                 }
             }
-
-            if (tr == maxTracks - 1)
-            {
-                uint8_t tempZero = 0;
-                fileSystem->writeFile(&tempZero, sizeof(tempZero), exportedFile); // END OF ROW
-
-                length++;
-            }
         }
+
+        rowBuffer[rowSize++] = 0; // END OF ROW
+        fileSystem->writeFile(rowBuffer, rowSize, exportedFile);
+        length += rowSize;
     }
 
     // wpisuje length do struktury patternu

@@ -456,18 +456,27 @@ void FileOpsWorker::stepScan()
             uint32_t idx = 0;
             bool found = false;
 
+            // All files up to the next subfolder are counted in one pass over the folder.
             while (fs->nesDir_readItem(entryName, &isDir, &isHid, &entrySize))
             {
                 if (strcmp(entryName, ".") == 0 || strcmp(entryName, "..") == 0)
                 {
                     continue;
                 }
-                if (idx == frame.entryIndex)
+                if (idx++ < frame.entryIndex)
+                {
+                    continue;
+                }
+
+                ++frame.entryIndex;
+                if (isDir)
                 {
                     found = true;
                     break;
                 }
-                ++idx;
+
+                totalBytes += static_cast<uint64_t>(entrySize);
+                ++totalFiles;
             }
             fs->nesDir_close();
 
@@ -477,26 +486,16 @@ void FileOpsWorker::stepScan()
                 continue;
             }
 
-            ++frame.entryIndex;
-
-            if (isDir)
+            if (dirDepth < kMaxDirDepth)
             {
-                if (dirDepth < kMaxDirDepth)
+                char childSrc[kMaxFilePathLen + 1];
+                if (joinPath(frame.srcDir, entryName, childSrc, sizeof(childSrc)))
                 {
-                    char childSrc[kMaxFilePathLen + 1];
-                    if (joinPath(frame.srcDir, entryName, childSrc, sizeof(childSrc)))
-                    {
-                        DirFrame& nextFrame = scratch->dirStack[dirDepth++];
-                        polystrncpy(nextFrame.srcDir, childSrc, sizeof(nextFrame.srcDir));
-                        nextFrame.dstDir[0] = '\0';
-                        nextFrame.entryIndex = 0;
-                    }
+                    DirFrame& nextFrame = scratch->dirStack[dirDepth++];
+                    polystrncpy(nextFrame.srcDir, childSrc, sizeof(nextFrame.srcDir));
+                    nextFrame.dstDir[0] = '\0';
+                    nextFrame.entryIndex = 0;
                 }
-            }
-            else
-            {
-                totalBytes += static_cast<uint64_t>(entrySize);
-                ++totalFiles;
             }
             continue;
         }

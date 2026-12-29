@@ -41,6 +41,8 @@ class WorkspaceProjectLoad : public FileManagerOperation
     bool loadInstrStruct(int idx, uint32_t& instrumentFileDataOffsetOut);
 
     uint32_t calcWorkspaceInstrumentsSize();
+    void listProjectInstruments(char** list);
+    uint32_t getProjectInstrumentSize(int idx, const char* name);
 };
 
 #endif /* FILEMANAGER_WORKSPACEPROJECTLOAD_H_ */
