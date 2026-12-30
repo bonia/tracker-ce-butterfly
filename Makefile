@@ -23,9 +23,13 @@ MINI_POSTFIX     ?= $(EDITION_NAME)_$(MINI_VER_MAJOR).$(MINI_VER_MINOR).$(MINI_V
 
 .DEFAULT_GOAL := all
 
-.PHONY: all original plus mini mini-usb-debug plus-usb-debug ptfx psyn clean version bump-patch bump-minor
+.PHONY: all original plus mini mini-usb-debug plus-usb-debug ptfx psyn test clean version bump-patch bump-minor
 
 all: original plus mini psyn
+
+# Tests that run on the PC, needs g++ (see tests/README.md)
+test:
+	$(MAKE) -C "$(ROOT_DIR)/tests" -j$(NPROC)
 
 psyn:
 	$(MAKE) -C "$(ROOT_DIR)/synth-plugin-sdk" all TOOLCHAIN="$(TOOLCHAIN)"
