@@ -1,7 +1,7 @@
 # Polyend Tracker Community Edition (CE) Centralized Version Configuration
 
 # Name of this fork, raise the number for every build that goes to a device
-EDITION_NAME := BF12
+EDITION_NAME := BF13
 VER_ROOT_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 BUILD_TAG    ?= $(shell git -C "$(VER_ROOT_DIR)" rev-parse --short=7 HEAD 2>/dev/null || date +"%Y%m%d")
 
