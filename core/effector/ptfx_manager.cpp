@@ -98,7 +98,11 @@ bool PtfxManager::loadPluginFromPath(const char* filepath, mtEffectModular& modu
       filepath, tempHeader, initFunc, setParamFunc, processBlockFunc);
 
     if (!loaded)
+    {
+        // The code of the plugin before may already be overwritten, it must not be called again
+        modularEffect.unloadPlugin();
         return false;
+    }
 
     memcpy(&s_activeHeader, &tempHeader, sizeof(PtfxHeader));
 

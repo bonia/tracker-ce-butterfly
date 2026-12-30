@@ -189,7 +189,10 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopForwardNormal()
                     }
                     if (iPitchCounter >= loopEndPoint)
                     {
-                        iPitchCounter = constrainsInSamples.loopPoint1 + (iPitchCounter - loopEndPoint);
+                        iPitchCounter =
+                          keepInLoop(constrainsInSamples.loopPoint1 + (iPitchCounter - loopEndPoint),
+                                     constrainsInSamples.loopPoint1,
+                                     loopEndPoint);
                     }
                 }
                 else
@@ -260,7 +263,10 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopForwardNormal()
                     // warunki pointow
                     if (iPitchCounter >= loopEndPoint)
                     {
-                        iPitchCounter = constrainsInSamples.loopPoint1 + (iPitchCounter - loopEndPoint);
+                        iPitchCounter =
+                          keepInLoop(constrainsInSamples.loopPoint1 + (iPitchCounter - loopEndPoint),
+                                     constrainsInSamples.loopPoint1,
+                                     loopEndPoint);
                     }
                     //***************************************************************************************
                     // warunki pętli
@@ -350,7 +356,9 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopForwardReverse()
                     if (iPitchCounter <= loopStartPoint)
                     {
                         iPitchCounter =
-                          constrainsInSamples.loopPoint2 - (loopStartPoint - iPitchCounter);
+                          keepInLoop(constrainsInSamples.loopPoint2 - (loopStartPoint - iPitchCounter),
+                                     loopStartPoint + 1,
+                                     constrainsInSamples.loopPoint2);
                     }
                 }
                 else
@@ -422,7 +430,9 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopForwardReverse()
                     if (iPitchCounter <= loopStartPoint)
                     {
                         iPitchCounter =
-                          constrainsInSamples.loopPoint2 - (loopStartPoint - iPitchCounter);
+                          keepInLoop(constrainsInSamples.loopPoint2 - (loopStartPoint - iPitchCounter),
+                                     loopStartPoint + 1,
+                                     constrainsInSamples.loopPoint2);
                     }
                     //***************************************************************************************
                     // warunki pętli

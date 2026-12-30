@@ -112,6 +112,7 @@ class cPerformEngine
     // CC mode
     void setCCValue(uint8_t value, uint8_t slot);
     void setCCMode(uint8_t slot);
+    void releaseSlotFx(uint8_t slot);
     void clearCCMode(uint8_t slot);
     void clearCC(uint8_t slot);
 

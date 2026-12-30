@@ -132,7 +132,12 @@ void cPerformEngine::loadSelectedValuesToTempValues()
 {
     for (uint8_t slot = 0; slot < 12; slot++)
     {
-        if (slotToRow[slot] > 0)
+        if (slotToRow[slot] == 4)
+        {
+            // The CC row has no place in the table of saved values.
+            slotsTempValues[slot] = slotToCCValue[slot];
+        }
+        else if (slotToRow[slot] > 0)
         {
             slotsTempValues[slot] = *(slotRowToValue + (slot * 4) + slotToRow[slot]);
         }
@@ -555,9 +560,10 @@ void cPerformEngine::changeSlotFxValue(uint8_t slot, int16_t value)
     }
 }
 
-void cPerformEngine::changeSlotFx(uint8_t slot, int8_t change)
+// Ends the FX of a slot before another one takes its place
+void cPerformEngine::releaseSlotFx(uint8_t slot)
 {
-    uint8_t fx = slotToFx[slot];
+    const uint8_t fx = slotToFx[slot];
 
     if (slotToRow[slot] > 0)
     {
@@ -575,6 +581,18 @@ void cPerformEngine::changeSlotFx(uint8_t slot, int8_t change)
         }
     }
 
+    slotToRow[slot] = 0;
+    slotsTempValues[slot] = 0;
+    // The CC value is in the range of the old FX
+    clearCC(slot);
+}
+
+void cPerformEngine::changeSlotFx(uint8_t slot, int8_t change)
+{
+    uint8_t fx = slotToFx[slot];
+
+    releaseSlotFx(slot);
+
     if (fx + change >= fxCount)
         fx = 0;
     else if (fx + change < 0)
@@ -587,8 +605,6 @@ void cPerformEngine::changeSlotFx(uint8_t slot, int8_t change)
     *(slotRowToValue + (4 * slot) + 2) = 0;
     *(slotRowToValue + (4 * slot) + 3) = 0;
 
-    slotToRow[slot] = 0;
-    slotsTempValues[slot] = 0;
     slotToFx[slot] = fx;
 
     if (sourceDataSaveFunct != nullptr)
@@ -644,13 +660,14 @@ void cPerformEngine::pasteSlotFx(uint8_t slot)
     if (!isSlotCopied)
         return;
 
+    releaseSlotFx(slot);
+
     *(slotRowToValue + (4 * slot) + 0) = *(slotRowToValue + (4 * slotCopied) + 0);
     *(slotRowToValue + (4 * slot) + 1) = *(slotRowToValue + (4 * slotCopied) + 1);
     *(slotRowToValue + (4 * slot) + 2) = *(slotRowToValue + (4 * slotCopied) + 2);
     *(slotRowToValue + (4 * slot) + 3) = *(slotRowToValue + (4 * slotCopied) + 3);
 
     slotToFx[slot] = slotToFx[slotCopied];
-    slotToRow[slot] = 0;
 
     if (sourceDataSaveFunct != nullptr)
         sourceDataSaveFunct();

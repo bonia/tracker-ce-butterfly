@@ -114,7 +114,7 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopPingPongNormal()
                     {
                         iPitchCounter =
                           constrainsInSamples.loopPoint2 - 1 - (iPitchCounter - loopEndPoint);
-                        iPitchCounter = keepInLoop(iPitchCounter, loopStartPoint, loopEndPoint);
+                        iPitchCounter = keepInLoop(iPitchCounter, loopStartPoint + 1, loopEndPoint);
                         loopBackwardFlag = 1;
                         interpOffset = -1;
                         currentFractionPitchCounter = -currentFractionPitchCounter;
@@ -218,7 +218,7 @@ AUDIO_CORE_RAM audio_block_t* AudioPlayMemory::updateLoopPingPongNormal()
                     {
                         iPitchCounter =
                           constrainsInSamples.loopPoint2 - 1 - (iPitchCounter - loopEndPoint);
-                        iPitchCounter = keepInLoop(iPitchCounter, loopStartPoint, loopEndPoint);
+                        iPitchCounter = keepInLoop(iPitchCounter, loopStartPoint + 1, loopEndPoint);
                         loopBackwardFlag = 1;
                         interpOffset = -1;
                         currentFractionPitchCounter = -currentFractionPitchCounter;

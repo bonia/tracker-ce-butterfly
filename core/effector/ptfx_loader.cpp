@@ -527,12 +527,18 @@ bool PtfxLoader::loadPlugin(const char* filepath,
     }
 #endif
 
-    uint32_t totalCodeSize = outHeader.code_size + outHeader.bss_size;
-    if (totalCodeSize > getMaxCodeSize())
+    // The sizes come from the file: their sum could wrap around. Entry points must be in the code.
+    const uint32_t maxCodeSize = getMaxCodeSize();
+    if (outHeader.code_size > maxCodeSize || outHeader.bss_size > maxCodeSize - outHeader.code_size ||
+        outHeader.init_offset >= outHeader.code_size ||
+        outHeader.set_param_offset >= outHeader.code_size ||
+        outHeader.process_block_offset >= outHeader.code_size)
     {
         fs->closeFile(fileHandle);
         return false;
     }
+
+    const uint32_t totalCodeSize = outHeader.code_size + outHeader.bss_size;
 
     if (!fs->seekFile(outHeader.code_offset, fileHandle))
     {
