@@ -129,10 +129,7 @@ void cProjectEditor::update()
         newFileManager.clearStatus();
         interfaceGlobals.refreshFileExplorer = true;
 
-        if (saveClockConfig > 0 && saveClockConfig < 3)
-        {
-            mtConfig.midi.clkIn = saveClockConfig;
-        }
+        restoreClockConfig();
     }
     else if (managerStatus == fmExportModEnd)
     {
@@ -186,6 +183,7 @@ void cProjectEditor::update()
     }
     else if (managerStatus >= fmError) // a tu wszelakie errory
     {
+        restoreClockConfig();
         setDefaultScreenFunct();
         showDefaultScreen();
         ip->unblockAllInputs();
@@ -1668,6 +1666,16 @@ bool cProjectEditor::checkClockConfig(uint8_t source)
     return false;
 }
 
+// Exporting turns the external clock off for its time
+void cProjectEditor::restoreClockConfig()
+{
+    if (saveClockConfig > 0 && saveClockConfig < 3)
+    {
+        mtConfig.midi.clkIn = saveClockConfig;
+    }
+    saveClockConfig = 0;
+}
+
 void cProjectEditor::startExport(uint8_t source)
 {
     if (newFileManager.exportSound(source))
@@ -1676,6 +1684,10 @@ void cProjectEditor::startExport(uint8_t source)
         PE->ip->blockAllInputsExcept(interfaceButton7);
 
         PE->showLabelDuringExport();
+    }
+    else
+    {
+        restoreClockConfig();
     }
 }
 

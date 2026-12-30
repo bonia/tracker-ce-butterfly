@@ -490,6 +490,10 @@ void cSampleEditor::update()
     {
         ip->unblockAllInputs();
         newFileManager.clearStatus();
+        if (fileManagerStatus == fmSaveRecordedError)
+        {
+            mtPopups.show(0, "Error exporting WAV");
+        }
     }
 }
 

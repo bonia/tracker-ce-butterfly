@@ -109,7 +109,7 @@ void formatFileSize(size_t bytes, char* out, size_t outSize)
     }
     else
     {
-        uint32_t hundredths = static_cast<uint32_t>((bytes * 100u) / (1024u * 1024u));
+        uint32_t hundredths = static_cast<uint32_t>((static_cast<uint64_t>(bytes) * 100u) / (1024u * 1024u));
         snprintf(out,
                  outSize,
                  "%u.%02u MB",

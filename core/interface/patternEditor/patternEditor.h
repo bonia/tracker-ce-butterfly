@@ -174,7 +174,8 @@ class cPatternEditor : public ModuleBase
     void setPreviousUsedFxValue(uint8_t newValue);
     uint8_t getPreviousUsedFxValue();
 
-    uint8_t saveClockConfig;
+    void restoreClockConfig();
+    uint8_t saveClockConfig = 0;
     //----------------------------------
     // Funct
     uint16_t lastPatternPosition;

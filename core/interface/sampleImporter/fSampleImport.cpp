@@ -1181,9 +1181,6 @@ void cSampleImporter::pasteInstruments()
         return;
     }
 
-    uint8_t willFit = 0;
-    uint8_t selectOverMax = 0;
-
     uint8_t instrActiveInSel = SI->getActiveInstrInSelection();
 
     SI->copyElement = 0;
@@ -1191,32 +1188,16 @@ void cSampleImporter::pasteInstruments()
     if (!instrActiveInSel)
         return;
 
-    while (SI->selectedSlot + SI->copyElementsCount > 48)
+    // Copy as many as the slots and the memory allow; the copied range stays for the next paste
+    int count = std::min<int>(copyElementsCount, kSampleInstrumentsCount - selectedSlot);
+    while (count > 0 && !SI->willCopyInstrFit(count))
     {
-        SI->copyElementsCount--;
-        selectOverMax++;
+        count--;
     }
 
-    for (int i = (SI->copyElementsCount - selectOverMax); i > 0; i--)
+    if (count > 0)
     {
-        willFit = SI->willCopyInstrFit(i);
-
-        if (willFit)
-        {
-            break;
-        }
-        else
-        {
-            SI->copyElementsCount--;
-            instrActiveInSel--;
-            // TODO: popout ze kopiowanie zostalo uciete
-        }
-    }
-
-    if (willFit)
-    {
-        if (newFileManager.copyInstrumentsInWorkspace(
-              instrCopyStart, copyElementsCount, selectedSlot))
+        if (newFileManager.copyInstrumentsInWorkspace(instrCopyStart, count, selectedSlot))
         {
             SI->ip->blockAllInputs();
         }

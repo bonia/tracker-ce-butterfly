@@ -176,7 +176,8 @@ class cProjectEditor : public ModuleBase
 
     // clock for export setup
     bool checkClockConfig(uint8_t source);
-    uint8_t saveClockConfig;
+    void restoreClockConfig();
+    uint8_t saveClockConfig = 0;
     uint8_t saveExportSource;
 
     FileBrowserData fileBrowserData;

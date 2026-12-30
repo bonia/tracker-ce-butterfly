@@ -335,19 +335,21 @@ void FileBrowser::openParentFolder()
     int sourcePathLen = strlen(data->currentPath);
     int nameStart = sourcePathLen;
 
-    while (nameStart > 0 && data->currentPath[nameStart] == '/')
+    // The path can end with a slash
+    while (nameStart > 0 && data->currentPath[nameStart - 1] == '/')
     {
         nameStart--;
     }
 
-    while (nameStart > 0 && data->currentPath[nameStart] != '/')
+    while (nameStart > 0 && data->currentPath[nameStart - 1] != '/')
     {
         nameStart--;
     }
 
-    if (nameStart > 0)
+    // Cut at the slash before the name
+    if (nameStart > 1)
     {
-        data->currentPath[nameStart] = 0;
+        data->currentPath[nameStart - 1] = 0;
     }
     else
     {
@@ -363,21 +365,16 @@ void FileBrowser::getParentFolderName(char* name)
     int sourcePathLen = strlen(data->currentPath);
     int nameEnd = sourcePathLen;
 
-    while (nameEnd > 0 && data->currentPath[nameEnd] == '/')
+    while (nameEnd > 0 && data->currentPath[nameEnd - 1] == '/')
     {
         nameEnd--;
     }
 
     int nameStart = nameEnd;
 
-    while (nameStart > 0 && data->currentPath[nameStart] != '/')
+    while (nameStart > 0 && data->currentPath[nameStart - 1] != '/')
     {
         nameStart--;
-    }
-
-    if (nameStart > 0)
-    {
-        nameStart++;
     }
 
     strncpy(name, &data->currentPath[nameStart], nameEnd - nameStart);

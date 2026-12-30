@@ -357,14 +357,6 @@ void cFileManagerModule::start(uint32_t options)
         if (s_savedPanePath[p][0] != '\0' && fs != nullptr && fs->exists(s_savedPanePath[p]))
         {
             polystrncpy(panes[p].browserData.currentPath, s_savedPanePath[p], kMaxFilePathLen + 1);
-            // Ensure trailing slash for FileBrowser convention when non-root
-            size_t len = strlen(panes[p].browserData.currentPath);
-            if (len > 0 && panes[p].browserData.currentPath[len - 1] != '/' &&
-                len < kMaxFilePathLen)
-            {
-                panes[p].browserData.currentPath[len] = '/';
-                panes[p].browserData.currentPath[len + 1] = '\0';
-            }
             restoredDir = true;
         }
         else
@@ -1163,6 +1155,7 @@ void cFileManagerModule::handleEncoderOrArrows(int16_t delta, bool isEncoder)
         int vol = static_cast<int>(mtConfig.general.previewVolume) + step;
         vol = clamp(vol, 0, static_cast<int>(PREVIEW_VOLUME_MAX));
         mtConfig.general.previewVolume = static_cast<uint8_t>(vol);
+        engine.setPreviewVolume(mtConfig.general.previewVolume);
         saveConfig();
         refreshActionButtonLabels();
         display.synchronizeRefresh();
@@ -1971,6 +1964,10 @@ void cFileManagerModule::startWorkerBatch(FileOpsWorker::OpType op,
 
     if (!scratchState->worker.startBatch(op, srcDir, dstDir, items, count, activeProj))
     {
+        if (modalState == ModalState::kConfirmDelete)
+        {
+            dismissPopupToBrowse(false);
+        }
         mtPopups.show(0, scratchState->worker.getErrorMessage());
         return;
     }

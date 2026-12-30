@@ -57,6 +57,7 @@ class RecordingSave : public FileManagerOperation
                                    uint32_t dataSizeBytes);
     void saveRecordingFinish();
     SdCardFileSaveContext sdCardFileSaveContext;
+    bool saveFailed = false;
     InstrumentSaveContext instrumentSaveContext;
 
     RecordingImportStep operationStep;

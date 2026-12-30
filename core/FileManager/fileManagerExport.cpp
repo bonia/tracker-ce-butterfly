@@ -427,14 +427,15 @@ void cFileManager::exportSamplesStart()
         header.subchunk2Id = 0x61746164; // "data"
         header.subchunk2Size = dataSize;
 
-        fileSystem->writeFile(&header, sizeof(header), fileHandle);
+        bool written = fileSystem->writeFile(&header, sizeof(header), fileHandle) ==
+                       static_cast<int32_t>(sizeof(header));
 
         static constexpr uint32_t kChunkFrames = 512;
         int16_t bufL[kChunkFrames];
         int16_t bufR[kChunkFrames];
         int16_t interleaved[kChunkFrames * 2];
 
-        for (uint32_t offset = 0; offset < dataLength; offset += kChunkFrames)
+        for (uint32_t offset = 0; written && offset < dataLength; offset += kChunkFrames)
         {
             uint32_t count = std::min<uint32_t>(kChunkFrames, dataLength - offset);
             voiceStreamManager.readInstrumentFramesBlocking(
@@ -448,15 +449,23 @@ void cFileManager::exportSamplesStart()
                     interleaved[2 * i] = bufL[i];
                     interleaved[2 * i + 1] = bufR[i];
                 }
-                fileSystem->writeFile(interleaved, count * 4, fileHandle);
+                written = fileSystem->writeFile(interleaved, count * 4, fileHandle) ==
+                          static_cast<int32_t>(count * 4);
             }
             else
             {
-                fileSystem->writeFile(bufL, count * 2, fileHandle);
+                written = fileSystem->writeFile(bufL, count * 2, fileHandle) ==
+                          static_cast<int32_t>(count * 2);
             }
         }
 
         fileSystem->closeFile(fileHandle);
+        if (!written)
+        {
+            exportStep = 0;
+            stopOperationWithError(fmExportSoundError);
+            return;
+        }
         currentInstrument++;
         exportStep = 0;
         return;

@@ -77,22 +77,13 @@ bool readHeader(strWavFileHeader* header, FileSystem* fileSystem, FileSystem::Fi
         return false;
     }
 
-    const uint64_t riffEnd = (uint64_t)parsedHeader.chunkSize + 8;
-    if (riffEnd < sizeof(riffHeader) || riffEnd > fileSize || riffEnd > UINT32_MAX)
-    {
-        return false;
-    }
-
+    // The size in the RIFF header is wrong in many files (cut short, streamed, off by 8), so only
+    // the real size of the file limits the chunks
     uint64_t position = sizeof(riffHeader);
     bool foundFmt = false;
 
-    while (position < riffEnd)
+    while (fileSize - position >= 8)
     {
-        if (riffEnd - position < 8)
-        {
-            return false;
-        }
-
         uint8_t chunkHeader[8];
         if (!readExact(fileSystem, wavfile, chunkHeader, sizeof(chunkHeader)))
         {
@@ -104,12 +95,6 @@ bool readHeader(strWavFileHeader* header, FileSystem* fileSystem, FileSystem::Fi
         const uint32_t chunkSize = readLe32(chunkHeader + 4);
         const uint64_t chunkEnd = position + chunkSize;
         const uint64_t paddedChunkEnd = chunkEnd + (chunkSize & 1U);
-
-        if (chunkEnd < position || paddedChunkEnd < chunkEnd || paddedChunkEnd > riffEnd ||
-            paddedChunkEnd > fileSize)
-        {
-            return false;
-        }
 
         if (chunkId == kFmtId && !foundFmt)
         {
@@ -139,6 +124,13 @@ bool readHeader(strWavFileHeader* header, FileSystem* fileSystem, FileSystem::Fi
         {
             parsedHeader.subchunk2Id = chunkId;
             parsedHeader.subchunk2Size = chunkSize;
+            if (chunkEnd > fileSize)
+            {
+                // Use the whole frames that are there
+                const uint32_t available = (uint32_t)(fileSize - position);
+                const uint32_t frameSize = parsedHeader.blockAlign > 0 ? parsedHeader.blockAlign : 1;
+                parsedHeader.subchunk2Size = available - available % frameSize;
+            }
             *header = parsedHeader;
             return true;
         }

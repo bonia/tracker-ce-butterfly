@@ -203,6 +203,7 @@ void cPatternEditor::update()
     }
     else if (managerStatus >= fmError) // a tu wszelakie errory
     {
+        restoreClockConfig();
         ip->unblockAllInputs();
         newFileManager.clearStatus();
         start(0);
@@ -1967,14 +1968,25 @@ void cPatternEditor::startExportSelection()
         // PE->ip->blockAllInputsExcept(interfaceButton7);
         PTE->ip->blockAllInputs();
     }
+    else
+    {
+        restoreClockConfig();
+    }
 }
 
-void cPatternEditor::endExportSelection()
+// Exporting turns the external clock off for its time
+void cPatternEditor::restoreClockConfig()
 {
     if (saveClockConfig > 0 && saveClockConfig < 3)
     {
         mtConfig.midi.clkIn = saveClockConfig;
     }
+    saveClockConfig = 0;
+}
+
+void cPatternEditor::endExportSelection()
+{
+    restoreClockConfig();
 
     if (isLoadAfterSave)
     {

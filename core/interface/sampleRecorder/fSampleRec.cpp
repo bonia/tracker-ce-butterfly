@@ -257,6 +257,10 @@ void cSampleRecorder::update()
         setDefaultScreenFunct();
         ip->unblockAllInputs();
         newFileManager.clearStatus();
+        if (managerStatus == fmSaveRecordedError)
+        {
+            mtPopups.show(0, "Error saving recording");
+        }
     }
 
     if (notEnoughInstrumentsFlag)
@@ -1220,7 +1224,11 @@ static void functActionButton6()
 
             SR->keyboardManager.fillName(keyboardName);
 
-            sprintf(localPatch, "Recorded/%s.wav", SR->keyboardManager.getName());
+            snprintf(localPatch,
+                     sizeof(localPatch),
+                     "%s/%s.wav",
+                     recordingDirPath,
+                     SR->keyboardManager.getName());
 
             cnt++;
             if (cnt > 9999)
@@ -2393,10 +2401,8 @@ void cSampleRecorder::calcLevelBarVal()
     {
         levelBarMeasureCounter = 0;
 
-        uint8_t localMeasureSum = measureSum / 0.0085f;
-
-        if (localMeasureSum < 1)
-            localMeasureSum = 1;
+        int localMeasureSum =
+          clamp<int>(measureSum / 0.0085f, 1, static_cast<int>(LOGHARITMIC_LEVEL_TAB_SIZE));
 
         uint8_t localLevel = logarithmicLevelTab[localMeasureSum - 1];
         /*

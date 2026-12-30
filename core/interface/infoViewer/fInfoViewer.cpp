@@ -502,6 +502,11 @@ void cInfoViewer::update()
 {
     if (ansiActive && ansiNeedsBlit)
     {
+        // A picture that is still being loaded goes to the same memory
+        if (display.getImgLoadState() == 1 || display.getImgLoadState() == 2)
+        {
+            return;
+        }
         ansiNeedsBlit = false;
         blitAnsiViewport();
         return;

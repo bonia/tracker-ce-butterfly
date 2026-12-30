@@ -64,7 +64,11 @@ bool RecordingSave::saveRecording()
 {
     if (updateSave() == false)
     {
-        if (newFileManager.getStatus() == fmSavingImportingRecordedSound)
+        if (saveFailed)
+        {
+            stopOperationWithError(fmSaveRecordedError);
+        }
+        else if (newFileManager.getStatus() == fmSavingImportingRecordedSound)
         {
             return true;
         }
@@ -95,9 +99,11 @@ bool RecordingSave::updateSave()
         uint32_t blockSize =
           blockLength * sizeof(int16_t) * sdCardFileSaveContext.soundAddress.size();
 
+        int32_t written = 0;
+
         if (sdCardFileSaveContext.soundAddress.size() == 1)
         {
-            fileSystem->writeFile(
+            written = fileSystem->writeFile(
               &sdCardFileSaveContext.soundAddress[0][sdCardFileSaveContext.savedSoundData],
               blockSize,
               sdCardFileSaveContext.file);
@@ -118,9 +124,19 @@ bool RecordingSave::updateSave()
                 *destAddress++ = sourceRight[idx];
             }
 
-            fileSystem->writeFile(interleavedBuffer, blockSize, sdCardFileSaveContext.file);
+            written =
+              fileSystem->writeFile(interleavedBuffer, blockSize, sdCardFileSaveContext.file);
 
             delete[] interleavedBuffer;
+        }
+
+        if (written != static_cast<int32_t>(blockSize))
+        {
+            // The card is full or cannot be written: keep a valid file of what did fit
+            sdCardFileSaveContext.soundLength = sdCardFileSaveContext.savedSoundData;
+            finishSave();
+            saveFailed = true;
+            return false;
         }
 
         sdCardFileSaveContext.savedSoundData += blockLength;
@@ -158,7 +174,8 @@ void RecordingSave::finishSave()
     header.subchunk2Size = dataSize;
 
     fileSystem->seekFile(0, sdCardFileSaveContext.file);
-    fileSystem->writeFile(&header, sizeof(header), sdCardFileSaveContext.file);
+    saveFailed = fileSystem->writeFile(&header, sizeof(header), sdCardFileSaveContext.file) !=
+                 static_cast<int32_t>(sizeof(header));
     fileSystem->closeFile(sdCardFileSaveContext.file, false);
 
     sdCardFileSaveContext.isActive = false;
@@ -279,6 +296,7 @@ bool RecordingSave::saveRecordedSound(char* filePath,
         sdCardFileSaveContext.soundAddress.push_back(rightChannelAddress);
     }
 
+    saveFailed = false;
     sdCardFileSaveContext.savedSoundData = 0;
     sdCardFileSaveContext.soundLength = length;
 
